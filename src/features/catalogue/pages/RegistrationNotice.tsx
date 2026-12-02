@@ -3,12 +3,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Building2, Check, Clock3, FileText, Info, ExternalLink, ShieldCheck, Mail, Undo2, UserRoundCheck, MessageSquareText } from 'lucide-react'
 import { AdminIcon } from '../../../components/ui'
-import { hostedFieldError, localDateToday } from './hosted-field-validation'
+import { extractDigiLockerBirthDate, requireAdultDigiLockerBirthDate } from './digilocker-demo'
+import { hostedFieldError, isMinorBirthDate, localDateToday } from './hosted-field-validation'
 
 const guardianMethods = [
-  { value: 'phone', label: 'Phone number (demo OTP)', hint: 'Use a test phone number. Phone OTP alone does not verify age or guardianship.' },
-  { value: 'aadhaar', label: 'Aadhaar number (demo OTP)', hint: 'Use a test number only. No Aadhaar service is contacted.' },
-  { value: 'digilocker', label: 'DigiLocker (demo)', hint: 'Try a simulated DigiLocker check. No DigiLocker account or documents are accessed.' },
+  { value: 'email', label: 'Email OTP', hint: 'Receive a six-digit code at the parent or guardian email address. This verifies access to the email; identity, age and guardianship are not independently verified.' },
+  { value: 'epramaan', label: 'e-Pramaan (demo)', hint: 'Simulates an e-Pramaan authentication. No provider is contacted or identity and age evidence retrieved.' },
+  { value: 'janparichay', label: 'JanParichay (demo)', hint: 'Simulates a JanParichay authentication. No provider is contacted or parental relationship verified.' },
+  { value: 'meri_pehchaan', label: 'Meri Pehchaan (demo)', hint: 'Simulates Meri Pehchaan national single sign-on. A real sign-in would still need reliable identity, age and parental authority checks.' },
+  { value: 'digilocker', label: 'DigiLocker (demo)', hint: 'Click verify to fetch a sample DigiLocker XML document and check that its date of birth is 18+. No real account or documents are accessed.' },
 ]
 
 export interface RegistrationNoticeData {
@@ -43,38 +46,71 @@ export default function RegistrationNotice({ notice, onClose, onAccepted, previe
   const [selected, setSelected] = useState<number[]>(() => notice.activities.filter(activity => activity.mandatory).map(activity => activity.id))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [guardian, setGuardian] = useState({ name: '', email: '', mobile: '', dateOfBirth: '', relationship: '', declaration: false, verificationMethod: 'phone', aadhaar: '', otp: '', demoCode: '' })
-  const usesOtp = guardian.verificationMethod === 'phone' || guardian.verificationMethod === 'aadhaar'
-  const [otpSent, setOtpSent] = useState(false)
-  const [otpConfirmed, setOtpConfirmed] = useState(false)
+  const [guardianBirthError, setGuardianBirthError] = useState('')
+  const [guardian, setGuardian] = useState({ name: '', email: '', dateOfBirth: '', relationship: '', declaration: false, verificationMethod: 'digilocker', demoCode: '', otp: '' })
+  const [digiLockerAttempt, setDigiLockerAttempt] = useState(0)
+  const [digiLockerStatus, setDigiLockerStatus] = useState<'idle' | 'loading' | 'verified' | 'error'>('idle')
+  const [digiLockerMessage, setDigiLockerMessage] = useState('')
+  const [emailOtpSent, setEmailOtpSent] = useState(false)
+  const [emailVerified, setEmailVerified] = useState(false)
+  const [emailOtpMessage, setEmailOtpMessage] = useState('')
+  const emailRequestLock = useRef(false)
   const [guardianReference, setGuardianReference] = useState('')
   const guardianForm = useRef<HTMLFieldSetElement>(null)
   const updateGuardian = (patch: Partial<typeof guardian>) => {
-    const identifierChanged = patch.verificationMethod !== undefined || patch.mobile !== undefined || patch.aadhaar !== undefined
-    setGuardian(current => ({ ...current, ...patch, ...(identifierChanged ? { otp: '', demoCode: '' } : {}) })); setGuardianReference(''); setError('')
-    if (identifierChanged) { setOtpSent(false); setOtpConfirmed(false) }
-    if (patch.otp !== undefined) setOtpConfirmed(false)
+    if (patch.dateOfBirth !== undefined) setGuardianBirthError('')
+    if (patch.verificationMethod !== undefined) { setDigiLockerAttempt(0); setDigiLockerStatus('idle'); setDigiLockerMessage(''); setGuardianBirthError('') }
+    const emailChanged = patch.email !== undefined || patch.verificationMethod !== undefined
+    if (emailChanged) { setEmailOtpSent(false); setEmailVerified(false); setEmailOtpMessage('') }
+    setGuardian(current => ({ ...current, ...patch, ...(emailChanged ? { otp: '', ...(patch.verificationMethod !== undefined || current.verificationMethod !== 'digilocker' ? { demoCode: '' } : {}) } : {}), ...(patch.verificationMethod !== undefined ? { dateOfBirth: '' } : {}) })); setGuardianReference(''); setError('')
   }
-  const sendGuardianOtp = () => {
-    const valid = guardian.verificationMethod === 'phone' ? /^\d{10}$/.test(guardian.mobile) : /^\d{12}$/.test(guardian.aadhaar)
-    if (!valid) { setError(guardian.verificationMethod === 'phone' ? 'Enter a 10-digit guardian phone number.' : 'Enter a 12-digit guardian Aadhaar number.'); return }
-    setOtpSent(true); setOtpConfirmed(false); setGuardian(current => ({ ...current, otp: '' })); setGuardianReference(''); setError('')
-  }
-  const confirmGuardianOtp = () => {
-    if (guardian.otp !== '123456') { setError('Invalid demo OTP. Enter 123456.'); return }
-    setOtpConfirmed(true); setError('')
-  }
+  useEffect(() => {
+    if (!digiLockerAttempt || !notice.forMinor || notice.guardianVerificationMode !== 'DEMO_ONLY' || preview || guardian.verificationMethod !== 'digilocker') return
+    const controller = new AbortController()
+    setError(''); setGuardianBirthError('')
+    setDigiLockerStatus('loading'); setDigiLockerMessage('Fetching demo DigiLocker XML...')
+    setGuardian(current => ({ ...current, dateOfBirth: '', demoCode: '' })); setGuardianReference('')
+    const verify = async () => {
+      try {
+        const response = await fetch('/demo/digilocker.xml', { cache: 'no-store', signal: controller.signal })
+        if (!response.ok) throw new Error('Unable to fetch the demo DigiLocker document.')
+        const birth = extractDigiLockerBirthDate(await response.text())
+        if (controller.signal.aborted) return
+        setGuardian(current => ({ ...current, dateOfBirth: birth }))
+        requireAdultDigiLockerBirthDate(birth)
+        setGuardian(current => ({ ...current, demoCode: '123456' }))
+        setDigiLockerStatus('verified'); setDigiLockerMessage('Sample XML date of birth checked: 18 or older. This is a demo age check only.')
+        setGuardianBirthError('')
+      } catch (failure) {
+        if (controller.signal.aborted) return
+        const message = failure instanceof Error ? failure.message : 'Unable to verify demo DigiLocker age.'
+        setDigiLockerStatus('error'); setDigiLockerMessage(message); setGuardianBirthError(message)
+      }
+    }
+    void verify()
+    return () => controller.abort()
+  }, [digiLockerAttempt, guardian.verificationMethod, notice.forMinor, notice.guardianVerificationMode, preview])
   const simulateGuardianProvider = () => {
     setGuardian(current => ({ ...current, demoCode: '123456' })); setGuardianReference(''); setError('')
   }
   const guardianDetailsValid = () => {
+    if (guardian.verificationMethod === 'digilocker' && digiLockerStatus !== 'verified') { setError('Complete the DigiLocker XML age check before continuing.'); return false }
+    const birthError = hostedFieldError({ name: 'dob', label: 'Parent / guardian date of birth', type: 'date', required: true }, guardian.dateOfBirth)
+      || (isMinorBirthDate(guardian.dateOfBirth) ? 'The parent or lawful guardian must be an adult (18 years or older) to give consent for a child.' : '')
+    setGuardianBirthError(birthError)
+    if (birthError) {
+      setError(birthError)
+      const birthInput = guardianForm.current?.querySelector<HTMLInputElement>('#guardian-date-of-birth')
+      birthInput?.scrollIntoView({ block: 'center', behavior: 'smooth' }); birthInput?.focus()
+      return false
+    }
     const inputs = guardianForm.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input,select')
     if (!inputs) return false
     const invalid = [...inputs].find(input => !input.checkValidity())
     if (invalid) { invalid.scrollIntoView({ block: 'center', behavior: 'smooth' }); invalid.reportValidity(); return false }
-    const birthError = hostedFieldError({ name: 'dob', type: 'date', required: true }, guardian.dateOfBirth)
-    if (birthError) { setError(birthError); return false }
-    if (usesOtp ? !otpSent || !otpConfirmed : guardian.demoCode !== '123456') { setError(usesOtp ? 'Verify the selected method using demo OTP 123456.' : 'Run the selected demo verification before continuing.'); return false }
+    if (guardian.verificationMethod === 'email') {
+      if (!emailVerified) { setError('Request the email OTP and enter the six-digit code before continuing.'); return false }
+    } else if (guardian.demoCode !== '123456') { setError('Run the selected demo verification before continuing.'); return false }
     return true
   }
   const validateGuardian = async () => {
@@ -84,9 +120,36 @@ export default function RegistrationNotice({ notice, onClose, onAccepted, previe
     setGuardianReference(result.reference)
     return result.reference as string
   }
+  const sendEmailOtp = async () => {
+    if (preview || emailRequestLock.current) return
+    if (hostedFieldError({ name: 'email', type: 'email', required: true }, guardian.email)) { setError('Enter the parent or guardian email address first.'); return }
+    emailRequestLock.current = true
+    setBusy(true); setError(''); setEmailOtpMessage(''); setGuardianReference(''); setEmailVerified(false)
+    try {
+      const response = await fetch('/api/consent-notice', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ noticeId: notice.id, token: notice.token, action: 'send-email-otp', guardian: { email: guardian.email } }) })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.detail || result.message || 'Unable to send email OTP.')
+      setGuardian(current => ({ ...current, otp: '' })); setEmailOtpSent(true)
+      setEmailOtpMessage(result.message || 'OTP sent. Check the parent or guardian inbox.')
+    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to send email OTP.') }
+    finally { emailRequestLock.current = false; setBusy(false) }
+  }
+  const verifyEmailOtp = async () => {
+    if (busy || preview || emailVerified) return
+    if (!emailOtpSent || !/^[0-9]{6}$/.test(guardian.otp)) { setError('Enter the six-digit email OTP first.'); return }
+    setBusy(true); setError('')
+    try {
+      const response = await fetch('/api/consent-notice', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ noticeId: notice.id, token: notice.token, action: 'verify-email-otp', guardian: { email: guardian.email, otp: guardian.otp } }) })
+      const result = await response.json()
+      if (!response.ok || !result.emailVerified) throw new Error(result.detail || result.message || 'Unable to verify email OTP.')
+      setEmailVerified(true); setEmailOtpMessage('Email verified successfully.')
+    }
+    catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to verify email OTP.') }
+    finally { setBusy(false) }
+  }
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { if (!preview) heading.current?.focus() }, [preview])
-  const acceptDisabled = !selected.length || notice.activities.some(item => item.mandatory && !selected.includes(item.id)) || Boolean(notice.forMinor && notice.guardianVerificationMode !== 'DEMO_ONLY')
+  const acceptDisabled = Boolean(notice.forMinor && guardian.verificationMethod === 'digilocker' && digiLockerStatus !== 'verified') || !selected.length || notice.activities.some(item => item.mandatory && !selected.includes(item.id)) || Boolean(notice.forMinor && notice.guardianVerificationMode !== 'DEMO_ONLY')
   const requiredCount = notice.activities.filter(item => item.mandatory).length
   const optionalCount = notice.activities.length - requiredCount
   const documents = Object.entries(notice.template.legalDocuments || {}).filter(([, url]) => /^https?:\/\//i.test(url))
@@ -97,7 +160,7 @@ export default function RegistrationNotice({ notice, onClose, onAccepted, previe
   const grievanceLink = privacy?.grievanceUrl || contactLink
   const decide = async (decision: 'accepted' | 'rejected') => {
     if (preview || busy) return
-    if (notice.forMinor && decision === 'accepted' && !guardianReference && !guardianDetailsValid()) return
+    if (notice.forMinor && decision === 'accepted' && !guardianDetailsValid()) return
     setBusy(true); setError('')
     try {
       const reference = notice.forMinor && decision === 'accepted' ? guardianReference || await validateGuardian() : undefined
@@ -138,17 +201,18 @@ export default function RegistrationNotice({ notice, onClose, onAccepted, previe
               <label><span>Relationship <span aria-hidden="true">*</span></span><select required value={guardian.relationship} onChange={event => updateGuardian({ relationship: event.target.value })}><option value="">Select relationship</option><option value="parent">Parent</option><option value="lawful_guardian">Lawful guardian</option></select></label>
               <label><span>Email <span aria-hidden="true">*</span></span><input required type="email" maxLength={255} autoComplete="email" value={guardian.email} onChange={event => updateGuardian({ email: event.target.value })} /></label>
               <label><span>Verify using <span aria-hidden="true">*</span></span><select aria-describedby="guardian-method-help" value={guardian.verificationMethod} onChange={event => updateGuardian({ verificationMethod: event.target.value })}>{guardianMethods.map(method => <option key={method.value} value={method.value}>{method.label}</option>)}</select></label>
-              {guardian.verificationMethod === 'phone'
-                ? <label><span>Phone number <span aria-hidden="true">*</span></span><input required type="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} autoComplete="tel-national" value={guardian.mobile} onChange={event => updateGuardian({ mobile: event.target.value })} /></label>
-                : guardian.verificationMethod === 'aadhaar' ? <label><span>Aadhaar number <span aria-hidden="true">*</span></span><input required inputMode="numeric" pattern="[0-9]{12}" minLength={12} maxLength={12} autoComplete="off" value={guardian.aadhaar} onChange={event => updateGuardian({ aadhaar: event.target.value })} /></label> : null}
               <p id="guardian-method-help" className="notice-guardian-method-help">{guardianMethods.find(method => method.value === guardian.verificationMethod)?.hint}</p>
-              {usesOtp ? <div className="notice-guardian-otp"><button type="button" className="secondary-button" onClick={sendGuardianOtp}>{otpSent ? 'Resend demo OTP' : 'Send demo OTP'}</button>
-                {otpSent && <><p role="status">Demo OTP: <strong>123456</strong>. No SMS is sent.</p><label>Enter OTP<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" value={guardian.otp} onChange={event => updateGuardian({ otp: event.target.value })} /></label><button type="button" className="secondary-button" disabled={otpConfirmed} onClick={confirmGuardianOtp}>{otpConfirmed ? 'Demo OTP verified' : 'Verify OTP'}</button></>}
+              {guardian.verificationMethod === 'digilocker' ? <div className="notice-guardian-otp"><button type="button" className="secondary-button" disabled={busy || preview || digiLockerStatus === 'loading' || digiLockerStatus === 'verified'} onClick={() => setDigiLockerAttempt(attempt => attempt + 1)}>{digiLockerStatus === 'loading' ? 'Verifying...' : digiLockerStatus === 'verified' ? 'Age verified (18+)' : 'Click here to verify'}</button><p role={digiLockerStatus === 'error' ? 'alert' : 'status'}>{digiLockerMessage || 'Click here to verify your age using the demo DigiLocker document.'}</p></div> : guardian.verificationMethod === 'email' ? <div className="notice-guardian-otp">
+                <button type="button" className="secondary-button" disabled={busy || emailVerified} onClick={sendEmailOtp}>{emailOtpSent ? 'Resend email OTP' : 'Send email OTP'}</button>
+                <label><span>Email OTP</span><input required inputMode="numeric" autoComplete="one-time-code" placeholder="Enter 6-digit OTP" aria-describedby="guardian-email-otp-help" pattern="[0-9]{6}" maxLength={6} value={guardian.otp} onChange={event => updateGuardian({ otp: event.target.value.replace(/\D/g, '') })} disabled={emailVerified} /></label>
+                <button type="button" className="secondary-button" disabled={busy || !emailOtpSent || emailVerified || guardian.otp.length !== 6} onClick={verifyEmailOtp}>{emailVerified ? 'Email verified' : 'Verify email OTP'}</button>
+                <p id="guardian-email-otp-help">Click Send email OTP, then enter the six-digit code from the parent or guardian email inbox.</p>
+                {emailOtpMessage && <p role="status" className={emailVerified ? 'notice-guardian-email-success' : undefined}>{emailOtpMessage}</p>}
               </div> : <div className="notice-guardian-otp"><button type="button" className="secondary-button" disabled={guardian.demoCode === '123456'} onClick={simulateGuardianProvider}>{guardian.demoCode === '123456' ? 'Demo check complete' : 'Run demo verification'}</button>{guardian.demoCode === '123456' && <p role="status">Demo verification complete. Identity, age and guardianship remain unverified.</p>}</div>}
-              <label><span>Date of birth <span aria-hidden="true">*</span></span><input required type="date" min="1900-01-01" max={localDateToday()} value={guardian.dateOfBirth} onChange={event => updateGuardian({ dateOfBirth: event.target.value })} /></label>
+              <label><span>Date of birth <span aria-hidden="true">*</span></span><input id="guardian-date-of-birth" readOnly={guardian.verificationMethod === 'digilocker'} required type="date" min="1900-01-01" max={localDateToday()} aria-invalid={Boolean(guardianBirthError)} aria-describedby={guardianBirthError ? 'guardian-date-of-birth-error' : undefined} value={guardian.dateOfBirth} onChange={event => updateGuardian({ dateOfBirth: event.target.value })} />{guardianBirthError && <span id="guardian-date-of-birth-error" className="notice-guardian-field-error" role="alert">{guardianBirthError}</span>}</label>
               <label className="notice-guardian-declaration"><input required type="checkbox" checked={guardian.declaration} onChange={event => updateGuardian({ declaration: event.target.checked })} /><span>I declare that I am at least 18 and am this child's parent or lawful guardian, authorised to make this decision.</span></label>
             </fieldset>
-            <p>Complete one verification option, review the activities, then choose <strong>Agree and continue</strong>. All available options currently run in demo mode.</p>
+            <p>Complete the parent details and one verification option, review the activities, then choose <strong>Agree and continue</strong>. Email OTP verifies email access; provider options run in demo mode.</p>
           </>}
         </section>}
         <section className="notice-summary" aria-labelledby="notice-summary-title"><h2 id="notice-summary-title">Why we’re asking for your consent</h2><p className="notice-description">{notice.template.grantDescription}</p></section>
@@ -200,7 +264,7 @@ export default function RegistrationNotice({ notice, onClose, onAccepted, previe
     <footer className="notice-footer">
       <div className="notice-footer-copy"><span className="notice-selection" role="status"><Check size={16} aria-hidden="true" />{selected.length} of {notice.activities.length} {notice.activities.length === 1 ? 'activity' : 'activities'} selected</span><p>{notice.forMinor ? 'By accepting in demo mode, you record these choices on behalf of the child. Guardian identity remains unverified.' : 'By accepting, you consent to the selected activities described above.'}</p></div>
       {error && <div className="hosted-error notice-decision-error" role="alert">{error}</div>}
-      {acceptDisabled && <p className="notice-validation" role="status">{notice.forMinor && notice.guardianVerificationMode !== 'DEMO_ONLY' ? 'Guardian verification is unavailable.' : 'Select at least one activity and all required activities to accept.'}</p>}
+      {acceptDisabled && <p className="notice-validation" role="status">{notice.forMinor && notice.guardianVerificationMode !== 'DEMO_ONLY' ? 'Guardian verification is unavailable.' : notice.forMinor && guardian.verificationMethod === 'digilocker' && digiLockerStatus !== 'verified' ? 'Complete the DigiLocker XML age check to accept.' : 'Select at least one activity and all required activities to accept.'}</p>}
       <div className="notice-footer-actions"><button type="button" className="secondary-button" disabled={preview || busy} onClick={() => decide('rejected')}>I do not agree</button><button type="button" className="primary-button" disabled={preview || busy || acceptDisabled} onClick={() => decide('accepted')}>{busy ? 'Saving your choice…' : <>{notice.forMinor ? 'Agree and continue' : 'I agree and continue'}<ArrowRight size={16} aria-hidden="true" /></>}</button></div>
     </footer>
   </section></div>

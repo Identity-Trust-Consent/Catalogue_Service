@@ -2,6 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { allowedConsentPath } from '../src/features/consent/proxy-policy.ts'
 
+test('given consent exposes only the authenticated read endpoint', () => {
+  assert.equal(allowedConsentPath(['given'], 'GET'), true)
+  for (const method of ['POST', 'PUT', 'DELETE']) assert.equal(allowedConsentPath(['given'], method), false)
+  assert.equal(allowedConsentPath(['given', 'another-user'], 'GET'), false)
+})
+
 test('admin consent actions only expose the list and explicit mutation endpoints', () => {
   const id = '4b4c1111-1111-4111-8111-111111111111'
   assert.equal(allowedConsentPath(['admin-consents'], 'GET'), true)

@@ -26,7 +26,7 @@ export function currentConsentToken() {
 }
 
 export async function consentRequest<T = any>(path: string, options: RequestInit = {}): Promise<T> {
-  if (keycloak.authenticated) await keycloak.updateToken(30)
+  if (keycloak.authenticated) await keycloak.updateToken(120)
   const token = currentConsentToken()
   if (!token) throw new Error('Sign in to Identity OS to manage consent data.')
   const response = await fetch(`/api/consent/${path}`, { ...options, cache: 'no-store', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...options.headers } })

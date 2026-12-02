@@ -5,6 +5,7 @@ import { Eye, EyeOff, ShieldCheck, Fingerprint, Sparkles } from 'lucide-react'
 import { AdminIcon } from '../../../components/ui'
 import { hostedFieldError, hostedFieldKind, isMinorBirthDate, localDateToday, pendingHostedVerifications } from './hosted-field-validation'
 import RegistrationNotice, { type RegistrationNoticeData } from './RegistrationNotice'
+import { postHostedIdentity } from './hosted-identity-request'
 
 type HostedMode = 'register' | 'login' | 'choice'
 
@@ -216,22 +217,7 @@ const fetchHostedJson = async (path: string, timeoutMs = 4000) => {
 }
 
 const hostedIdentityRequest = async (path: string, body: Record<string, unknown>) => {
-  let lastError: unknown = null
-  for (const baseUrl of API_BASE_URLS) {
-    try {
-      const response = await fetch(`${baseUrl}${path}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      const data = await response.json().catch(() => ({}))
-      if (response.ok) return data
-      lastError = new Error(data.message || data.error || `Request failed: ${response.status}`)
-    } catch (error) {
-      lastError = error
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error('Identity OS request failed.')
+  return postHostedIdentity(ONBOARDING_API_BASE_URL, path, body)
 }
 
 const hostedVerificationRequest = async (path: string, body: Record<string, unknown>) => {
@@ -318,6 +304,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
   const [message, setMessage] = useState('')
   const [messageTone, setMessageTone] = useState<'error' | 'success'>('error')
   const [submitting, setSubmitting] = useState(false)
+  const submitLock = useRef(false)
   const [consentSubmitting, setConsentSubmitting] = useState(false)
   const [consentError, setConsentError] = useState('')
   const [activeNotice, setActiveNotice] = useState<RegistrationNoticeData | null>(null)
@@ -566,6 +553,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
     }
   }
   const submit = async () => {
+    if (submitLock.current) return
     if (currentMode === 'register') {
       const errors = Object.fromEntries(fields.map(field => [field.name, hostedFieldError(field, formValues[field.name] || '')]))
       setFieldErrors(errors)
@@ -602,6 +590,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
       setMessage('Give consent for the PII fields before registration.')
       return
     }
+    submitLock.current = true
     setSubmitting(true)
     setMessage('')
     try {
@@ -659,6 +648,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
       setMessageTone('error')
       setMessage(error instanceof Error ? error.message : 'Identity OS request failed.')
     } finally {
+      submitLock.current = false
       setSubmitting(false)
     }
   }
