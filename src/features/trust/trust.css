@@ -192,7 +192,9 @@
 .org-users-main .trust-user-message.is-error { color: #9f1239; background: #fff1f2; border-color: #fecdd3; }
 .org-users-main .trust-user-empty { margin: 14px 0; }
 .org-users-main .org-user-score.unknown { color: var(--grey-500); background: var(--grey-100); }
+.org-users-main .org-user-score.pending { color: #a15c00; background: #fff7e6; }
 .org-users-main .trust-total.unknown { color: var(--grey-400); }
+.org-users-main .trust-total.pending { color: #a15c00; }
 @media (max-width: 800px) { .org-users-main .trust-user-evaluate { flex-direction: column; align-items: stretch; } }
 
 /* Evidence explanations shared by the organisation, hosted and configuration views. */
