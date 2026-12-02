@@ -15,6 +15,7 @@ const icons: Record<string, typeof ShieldCheck> = {
   BEHAVIOUR: Activity, IDENTITY: UserCheck, SECURITY: ShieldAlert,
 }
 const label = (code: string) => checkNames[code] || code.toLowerCase().replaceAll('_', ' ').replace(/^./, char => char.toUpperCase())
+const decisionLabel = (decision: string) => decision === 'INCOMPLETE' ? 'Evidence pending' : decision.replaceAll('_', ' ')
 const number = (value: number) => Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })
 const percent = (value: number) => Math.min(100, Math.max(0, Number(value) || 0))
 
@@ -107,7 +108,7 @@ export default function TrustBreakdown({ score }: { score: TrustScore | null }) 
     </section>
     {score.decision === 'STEP_UP_AUTHENTICATION' && <div className="te-step-up" role="status"><ShieldCheck size={18} aria-hidden="true" /><p>Additional verification is required. Complete the application's MFA or re-authentication flow, then request a new evaluation.</p></div>}
     <details className="te-metadata"><summary><Info size={15} aria-hidden="true" /><span>Evaluation details</span><ChevronDown className="te-chevron" size={16} aria-hidden="true" /></summary><div>
-      <dl><div><dt>Configuration</dt><dd>Version {score.configurationVersion}</dd></div><div><dt>Access decision</dt><dd>{score.decision.replaceAll('_', ' ')}</dd></div><div><dt>Evaluation ID</dt><dd><code>{score.evaluationId}</code></dd></div><div><dt>Session ID</dt><dd><code>{score.sessionId || 'No session resolved'}</code></dd></div></dl>
+      <dl><div><dt>Configuration</dt><dd>Version {score.configurationVersion}</dd></div><div><dt>Access decision</dt><dd>{decisionLabel(score.decision)}</dd></div><div><dt>Evaluation ID</dt><dd><code>{score.evaluationId}</code></dd></div><div><dt>Session ID</dt><dd><code>{score.sessionId || 'No session resolved'}</code></dd></div></dl>
       {!!score.reasons?.length && <div className="te-reason-codes"><strong>Technical reason codes</strong><ul>{score.reasons.map((reason, index) => <li key={`${reason}-${index}`}><code>{reason}</code></li>)}</ul></div>}
     </div></details>
     <p className="te-policy-note"><ShieldCheck size={14} aria-hidden="true" />Application permissions and resource policies are checked separately.</p>

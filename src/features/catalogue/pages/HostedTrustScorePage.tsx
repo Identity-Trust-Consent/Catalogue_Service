@@ -38,11 +38,17 @@ const trustClass = (level?: string) => {
   if (normalized === 'high') return 'high'
   if (normalized === 'medium') return 'medium'
   if (normalized === 'low') return 'low'
-  return 'critical'
+  if (normalized === 'critical') return 'critical'
+  return 'pending'
 }
 
 const formatLabel = (value?: string) =>
   value ? value.toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Not available'
+
+const trustLevelLabel = (level?: string) => level === 'UNKNOWN' ? 'Evidence pending' : formatLabel(level)
+const decisionLabel = (decision?: string) => decision === 'INCOMPLETE'
+  ? 'Score calculated with pending evidence'
+  : formatLabel(decision)
 
 const resolveReturnUrl = (value: string | null) => {
   if (!value) return ''
@@ -166,7 +172,7 @@ export default function HostedTrustScorePage({ initialClientId = '', initialUser
         <div className="hosted-header">
           <span className="hosted-brand"><AdminIcon name="shield" />Identity OS</span>
           <div className="trust-score-header-actions">
-            <span className={`trust-score-level ${levelClass}`}>{formatLabel(score?.trustLevel)}</span>
+            <span className={`trust-score-level ${levelClass}`}>{trustLevelLabel(score?.trustLevel)}</span>
             <button type="button" className="trust-score-close-button" onClick={closeTrustScore} aria-label="Close trust score">
               <X size={18} strokeWidth={2.4} />
             </button>
@@ -189,7 +195,7 @@ export default function HostedTrustScorePage({ initialClientId = '', initialUser
           <>
             <div className="trust-score-decision">
               <span>Decision</span>
-              <strong>{formatLabel(score.decision)}</strong>
+              <strong>{decisionLabel(score.decision)}</strong>
             </div>
 
             <TrustBreakdown score={score} />

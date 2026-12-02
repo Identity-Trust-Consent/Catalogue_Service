@@ -5744,6 +5744,11 @@ textarea {
   color: #b45309;
 }
 
+.trust-score-total.pending,
+.trust-score-level.pending {
+  color: #b45309;
+}
+
 .trust-score-total.critical,
 .trust-score-level.critical {
   color: #b42318;

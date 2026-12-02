@@ -40,8 +40,15 @@ const trustClass = (level?: string) => {
   if (normalized === 'medium') return 'medium'
   if (normalized === 'low') return 'low'
   if (normalized === 'critical') return 'critical'
-  return 'unknown'
+  return 'pending'
 }
+
+const decisionLabel = (decision: string) => ({
+  ALLOW: 'Access allowed',
+  DENY: 'Access denied',
+  INCOMPLETE: 'Evidence pending',
+  STEP_UP_AUTHENTICATION: 'Verification required',
+}[decision] || decision.replaceAll('_', ' '))
 
 const scoreKey = (user: IdentityUserRow) => `${user.applicationId}:${user.subjectId || user.id}`
 
@@ -146,7 +153,7 @@ export default function OrganizationUsersPage() {
     setEvaluatingUserKey(key)
     setScoreProblems(previous => { const next = { ...previous }; delete next[key]; return next })
     try {
-      const result = await trustRequest<TrustScore>('/api/v1/trust/evaluations', {
+      await trustRequest<TrustScore>('/api/v1/trust/evaluations', {
         method: 'POST',
         body: JSON.stringify({
           subjectType: 'USER', subjectId: selectedUser.subjectId, organizationId: orgId,
@@ -155,6 +162,10 @@ export default function OrganizationUsersPage() {
           sessionId: null,
         }),
       })
+      // Prefer the latest session-based result. A profile-only result is used only when the
+      // user has never completed a session-based evaluation.
+      const query = new URLSearchParams({ organizationId: orgId, applicationId: selectedUser.applicationId })
+      const result = await trustRequest<TrustScore>(`/api/v1/trust/users/${encodeURIComponent(selectedUser.subjectId)}?${query.toString()}`)
       setScores(previous => ({ ...previous, [key]: result }))
     } catch (failure) {
       setScoreProblems(previous => ({ ...previous, [key]: scoreProblem(failure) }))
@@ -170,7 +181,7 @@ export default function OrganizationUsersPage() {
           <section className="org-users-kpi-grid">
             <article className="org-widget-card blue"><span><AdminIcon name="identity" /></span><strong>{users.length}</strong><label>Registered Users</label><small>{scoredUsers.length} evaluated</small></article>
             <article className="org-widget-card green"><span><AdminIcon name="check" /></span><strong>{scoredUsers.length ? averageScore : '-'}</strong><label>Average Trust</label><small>evaluated organization users</small></article>
-            <article className="org-widget-card orange"><span><AdminIcon name="auth" /></span><strong>{attentionCount}</strong><label>Attention Required</label><small>step-up, restricted or incomplete</small></article>
+            <article className="org-widget-card orange"><span><AdminIcon name="auth" /></span><strong>{attentionCount}</strong><label>Attention Required</label><small>step-up, restricted or pending evidence</small></article>
           </section>
 
           <section className="org-users-layout">
@@ -208,7 +219,7 @@ export default function OrganizationUsersPage() {
             <article className="org-chart-panel trust-detail-panel">
               <div className="panel-heading">
                 <h3>Trust overview</h3>
-                <span className={`trust-decision-badge ${selectedScore?.decision === 'ALLOW' ? 'is-allowed' : selectedScore ? 'is-restricted' : ''}`}>{selectedScore ? ({ ALLOW: 'Access allowed', DENY: 'Access denied', INCOMPLETE: 'Incomplete', STEP_UP_AUTHENTICATION: 'Verification required' }[selectedScore.decision] || selectedScore.decision.replaceAll('_', ' ')) : (selectedProblem && selectedProblem.kind !== 'not-evaluated' ? 'Score unavailable' : loading ? 'Loading...' : 'Not evaluated')}</span>
+                <span className={`trust-decision-badge ${selectedScore?.decision === 'ALLOW' ? 'is-allowed' : selectedScore ? 'is-restricted' : ''}`}>{selectedScore ? decisionLabel(selectedScore.decision) : (selectedProblem && selectedProblem.kind !== 'not-evaluated' ? 'Score unavailable' : loading ? 'Loading...' : 'Not evaluated')}</span>
               </div>
               {!selectedUser && <div className="empty-state">Select a user to view trust distribution.</div>}
               {selectedUser && (
