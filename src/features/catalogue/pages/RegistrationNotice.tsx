@@ -39,11 +39,17 @@ function consentDuration(hours: number | null) {
   return `${hours} hour${hours === 1 ? '' : 's'}`
 }
 
-export default function RegistrationNotice({ notice, onClose, onAccepted, preview = false }: { notice: RegistrationNoticeData; onClose: () => void; onAccepted?: (principal: string) => void; preview?: boolean }) {
+export interface GuardianApproval {
+  details: { name: string; email: string; mobile?: string; dateOfBirth: string; relationship: string }
+  onAccept: (selectedRuleIds: number[]) => Promise<void>
+  onDecline: () => Promise<void>
+}
+
+export default function RegistrationNotice({ notice, onClose, onAccepted, preview = false, guardianApproval }: { notice: RegistrationNoticeData; onClose: () => void; onAccepted?: (principal: string) => void; preview?: boolean; guardianApproval?: GuardianApproval }) {
   const [selected, setSelected] = useState<number[]>(() => notice.activities.filter(activity => activity.mandatory).map(activity => activity.id))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [guardian, setGuardian] = useState({ name: '', email: '', mobile: '', dateOfBirth: '', relationship: '', declaration: false, verificationMethod: 'phone', aadhaar: '', otp: '', demoCode: '' })
+  const [guardian, setGuardian] = useState({ name: guardianApproval?.details.name || '', email: guardianApproval?.details.email || '', mobile: guardianApproval?.details.mobile || '', dateOfBirth: guardianApproval?.details.dateOfBirth || '', relationship: guardianApproval?.details.relationship || '', declaration: false, verificationMethod: 'phone', aadhaar: '', otp: '', demoCode: '' })
   const usesOtp = guardian.verificationMethod === 'phone' || guardian.verificationMethod === 'aadhaar'
   const [otpSent, setOtpSent] = useState(false)
   const [otpConfirmed, setOtpConfirmed] = useState(false)
@@ -86,7 +92,7 @@ export default function RegistrationNotice({ notice, onClose, onAccepted, previe
   }
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { if (!preview) heading.current?.focus() }, [preview])
-  const acceptDisabled = !selected.length || notice.activities.some(item => item.mandatory && !selected.includes(item.id)) || Boolean(notice.forMinor && notice.guardianVerificationMode !== 'DEMO_ONLY')
+  const acceptDisabled = !selected.length || notice.activities.some(item => item.mandatory && !selected.includes(item.id)) || Boolean(notice.forMinor && !guardianApproval && notice.guardianVerificationMode !== 'DEMO_ONLY')
   const requiredCount = notice.activities.filter(item => item.mandatory).length
   const optionalCount = notice.activities.length - requiredCount
   const documents = Object.entries(notice.template.legalDocuments || {}).filter(([, url]) => /^https?:\/\//i.test(url))
@@ -97,9 +103,15 @@ export default function RegistrationNotice({ notice, onClose, onAccepted, previe
   const grievanceLink = privacy?.grievanceUrl || contactLink
   const decide = async (decision: 'accepted' | 'rejected') => {
     if (preview || busy) return
-    if (notice.forMinor && decision === 'accepted' && !guardianReference && !guardianDetailsValid()) return
+    if (guardianApproval && decision === 'accepted' && !guardian.declaration) { setError('Please confirm the parent or guardian declaration.'); return }
+    if (!guardianApproval && notice.forMinor && decision === 'accepted' && !guardianReference && !guardianDetailsValid()) return
     setBusy(true); setError('')
     try {
+      if (guardianApproval) {
+        if (decision === 'accepted') { await guardianApproval.onAccept(selected); onAccepted?.(notice.dataPrincipalId) }
+        else { await guardianApproval.onDecline(); onClose() }
+        return
+      }
       const reference = notice.forMinor && decision === 'accepted' ? guardianReference || await validateGuardian() : undefined
       if (notice.forMinor && decision === 'accepted' && !reference) return
       const response = await fetch('/api/consent-notice', {
@@ -116,7 +128,7 @@ export default function RegistrationNotice({ notice, onClose, onAccepted, previe
   return <div className="hosted-identity-shell hosted-notice-shell"><section className="hosted-card hosted-notice-card" aria-labelledby="registration-notice-title" aria-busy={busy}>
     <div className="notice-topbar">
       <span className="hosted-brand"><AdminIcon name="shield" />Identity OS</span>
-      <button type="button" className="notice-back" disabled={busy} onClick={onClose}><ArrowLeft size={16} aria-hidden="true" />{preview ? 'Close preview' : 'Back to registration'}</button>
+      <button type="button" className="notice-back" disabled={busy} onClick={onClose}><ArrowLeft size={16} aria-hidden="true" />{preview ? 'Close preview' : guardianApproval ? 'Back to requests' : 'Back to registration'}</button>
     </div>
     <header className="notice-hero">
       <div className="notice-hero-icon"><ShieldCheck size={28} strokeWidth={1.7} aria-hidden="true" /></div>
@@ -131,6 +143,18 @@ export default function RegistrationNotice({ notice, onClose, onAccepted, previe
         {notice.forMinor && <section className="notice-guardian" aria-labelledby="guardian-title">
           <span className="notice-eyebrow">Parent / guardian consent</span><h2 id="guardian-title">A parent or guardian needs to review this notice</h2>
           <p>This notice concerns the personal data of <strong>{notice.dataPrincipalId}</strong>, who is under 18 based on the provided date of birth. A parent or lawful guardian must review the purposes and make the decision on the child's behalf.</p>
+          {guardianApproval ? <>
+            <p className="notice-guardian-demo" role="note">The email address was verified with a code. Identity and legal guardianship are not independently verified.</p>
+            <fieldset disabled={busy || preview} className="notice-guardian-fields"><legend>Parent / lawful guardian details</legend>
+              <label><span>Full name</span><input value={guardian.name} readOnly /></label>
+              <label><span>Relationship</span><input value={guardian.relationship === 'parent' ? 'Parent' : 'Legal guardian'} readOnly /></label>
+              <label><span>Email</span><input type="email" value={guardian.email} readOnly /></label>
+              {guardian.mobile && <label><span>Contact number</span><input value={guardian.mobile} readOnly /></label>}
+              <label><span>Date of birth</span><input type="date" value={guardian.dateOfBirth} readOnly /></label>
+              <label className="notice-guardian-declaration"><input type="checkbox" checked={guardian.declaration} onChange={event => setGuardian(current => ({ ...current, declaration: event.target.checked }))} /><span>I declare that I am at least 18 and am this child's parent or lawful guardian, authorised to make this decision.</span></label>
+            </fieldset>
+            <p>Review the details and activities, then choose <strong>Agree and continue</strong>.</p>
+          </> : <>
           <p className="notice-guardian-demo" role="note"><strong>Demo mode — use test details only.</strong> Identity, age and guardianship are not independently verified. This is not production parental verification.</p>
           {notice.guardianVerificationMode !== 'DEMO_ONLY' ? <p role="alert">Guardian verification is unavailable. Registration cannot continue for a child until a verification method is enabled.</p> : <>
             <fieldset ref={guardianForm} disabled={busy || preview} className="notice-guardian-fields"><legend>Parent / lawful guardian details</legend>
@@ -149,6 +173,7 @@ export default function RegistrationNotice({ notice, onClose, onAccepted, previe
               <label className="notice-guardian-declaration"><input required type="checkbox" checked={guardian.declaration} onChange={event => updateGuardian({ declaration: event.target.checked })} /><span>I declare that I am at least 18 and am this child's parent or lawful guardian, authorised to make this decision.</span></label>
             </fieldset>
             <p>Complete one verification option, review the activities, then choose <strong>Agree and continue</strong>. All available options currently run in demo mode.</p>
+          </>}
           </>}
         </section>}
         <section className="notice-summary" aria-labelledby="notice-summary-title"><h2 id="notice-summary-title">Why we’re asking for your consent</h2><p className="notice-description">{notice.template.grantDescription}</p></section>
@@ -192,15 +217,15 @@ export default function RegistrationNotice({ notice, onClose, onAccepted, previe
           {requiredCount > 0 && <div><h3><span className="notice-guide-dot" />Required for this service</h3><p>These activities are selected automatically and cannot be unchecked. You can decline the whole notice, but registration will not continue.</p></div>}
           {optionalCount > 0 && <div><h3><span className="notice-guide-dot is-optional" />Optional means optional</h3><p>You can leave optional activities unchecked and still continue with the required activities.</p></div>}
           <div><h3>Consent period</h3><p>The period shown is how long consent lasts. It is not a promise that all data will be deleted at that time. Retention may depend on the stated purpose and applicable law.</p></div>
-          <div className="notice-guide-divider" /><h3>What happens next?</h3><p>Accept to save your choices and return to registration. Your entered details will be kept.</p>
+          <div className="notice-guide-divider" /><h3>What happens next?</h3><p>{guardianApproval ? 'Accept to save your choices and activate the child’s account.' : 'Accept to save your choices and return to registration. Your entered details will be kept.'}</p>
         </div>
         <p className="notice-review-note"><ShieldCheck size={16} aria-hidden="true" /><span>Your consent applies to the activities you select in this notice.</span></p>
       </aside>
     </div>
     <footer className="notice-footer">
-      <div className="notice-footer-copy"><span className="notice-selection" role="status"><Check size={16} aria-hidden="true" />{selected.length} of {notice.activities.length} {notice.activities.length === 1 ? 'activity' : 'activities'} selected</span><p>{notice.forMinor ? 'By accepting in demo mode, you record these choices on behalf of the child. Guardian identity remains unverified.' : 'By accepting, you consent to the selected activities described above.'}</p></div>
+      <div className="notice-footer-copy"><span className="notice-selection" role="status"><Check size={16} aria-hidden="true" />{selected.length} of {notice.activities.length} {notice.activities.length === 1 ? 'activity' : 'activities'} selected</span><p>{guardianApproval ? 'By accepting, you record these choices on behalf of the child.' : notice.forMinor ? 'By accepting in demo mode, you record these choices on behalf of the child. Guardian identity remains unverified.' : 'By accepting, you consent to the selected activities described above.'}</p></div>
       {error && <div className="hosted-error notice-decision-error" role="alert">{error}</div>}
-      {acceptDisabled && <p className="notice-validation" role="status">{notice.forMinor && notice.guardianVerificationMode !== 'DEMO_ONLY' ? 'Guardian verification is unavailable.' : 'Select at least one activity and all required activities to accept.'}</p>}
+      {acceptDisabled && <p className="notice-validation" role="status">{notice.forMinor && !guardianApproval && notice.guardianVerificationMode !== 'DEMO_ONLY' ? 'Guardian verification is unavailable.' : 'Select at least one activity and all required activities to accept.'}</p>}
       <div className="notice-footer-actions"><button type="button" className="secondary-button" disabled={preview || busy} onClick={() => decide('rejected')}>I do not agree</button><button type="button" className="primary-button" disabled={preview || busy || acceptDisabled} onClick={() => decide('accepted')}>{busy ? 'Saving your choice…' : <>{notice.forMinor ? 'Agree and continue' : 'I agree and continue'}<ArrowRight size={16} aria-hidden="true" /></>}</button></div>
     </footer>
   </section></div>

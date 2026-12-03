@@ -5,6 +5,7 @@ import { Eye, EyeOff, ShieldCheck, Fingerprint, Sparkles } from 'lucide-react'
 import { AdminIcon } from '../../../components/ui'
 import { hostedFieldError, hostedFieldKind, isMinorBirthDate, localDateToday, pendingHostedVerifications } from './hosted-field-validation'
 import RegistrationNotice, { type RegistrationNoticeData } from './RegistrationNotice'
+import { hostedPost } from './hosted-identity-request.mjs'
 
 type HostedMode = 'register' | 'login' | 'choice'
 
@@ -207,35 +208,19 @@ const fetchHostedJson = async (path: string, timeoutMs = 4000) => {
   const results = await Promise.allSettled(API_BASE_URLS.map(async (baseUrl) => {
     const result = await fetchJsonWithTimeout(`${baseUrl}${path}`, timeoutMs)
     if (!result.response.ok) throw new Error(`Request failed: ${result.response.status}`)
-    return result
+    return { ...result, baseUrl }
   }))
-  const successful = results.find((result): result is PromiseFulfilledResult<{ response: Response; data: any }> => result.status === 'fulfilled')
+  const successful = results.find((result): result is PromiseFulfilledResult<{ response: Response; data: any; baseUrl: string }> => result.status === 'fulfilled')
   if (successful) return successful.value
   const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected')
   throw failed?.reason instanceof Error ? failed.reason : new Error('Identity OS request failed.')
 }
 
-const hostedIdentityRequest = async (path: string, body: Record<string, unknown>) => {
-  let lastError: unknown = null
-  for (const baseUrl of API_BASE_URLS) {
-    try {
-      const response = await fetch(`${baseUrl}${path}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      const data = await response.json().catch(() => ({}))
-      if (response.ok) return data
-      lastError = new Error(data.message || data.error || `Request failed: ${response.status}`)
-    } catch (error) {
-      lastError = error
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error('Identity OS request failed.')
-}
+const hostedIdentityRequest = (path: string, body: Record<string, unknown>, preferredBaseUrl?: string) =>
+  hostedPost(API_BASE_URLS, path, body, preferredBaseUrl)
 
-const hostedVerificationRequest = async (path: string, body: Record<string, unknown>) => {
-  const data = await hostedIdentityRequest(path, body)
+const hostedVerificationRequest = async (path: string, body: Record<string, unknown>, preferredBaseUrl?: string) => {
+  const data = await hostedIdentityRequest(path, body, preferredBaseUrl)
   if (!data.success) {
     throw new Error(data.message || 'Verification failed.')
   }
@@ -304,6 +289,7 @@ function HostedIdentityLoading({ mode }: { mode: HostedMode }) {
 export default function HostedIdentityPage({ initialClientId = '', initialRedirectUri = '', mode: initialMode }: HostedIdentityPageProps) {
   const [mode, setMode] = useState(initialMode)
   const [clientId, setClientId] = useState(initialClientId)
+  const [registrationBaseUrl, setRegistrationBaseUrl] = useState('')
   const [redirectUri, setRedirectUri] = useState(initialRedirectUri)
   const [initialUsername, setInitialUsername] = useState('')
   const [returnUrl, setReturnUrl] = useState('')
@@ -311,6 +297,9 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
   const [applications, setApplications] = useState<HostedApplication[]>([])
   const [schemas, setSchemas] = useState<HostedSchema[]>([])
   const [formValues, setFormValues] = useState<Record<string, string>>({})
+  const [guardian, setGuardian] = useState<Record<string, string>>({})
+  const [registrationStep, setRegistrationStep] = useState(0)
+  const [guardianFileError, setGuardianFileError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({})
   const [queryReady, setQueryReady] = useState(false)
@@ -326,12 +315,13 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
   const [consentGranted, setConsentGranted] = useState(false)
   const [consentPrincipal, setConsentPrincipal] = useState('')
   const [consentBirthDate, setConsentBirthDate] = useState('')
-  const [otpState, setOtpState] = useState<Record<string, { sent?: boolean; sending?: boolean; verifying?: boolean; verified?: boolean; otp?: string; value?: string; verificationId?: string }>>({})
+  const [otpState, setOtpState] = useState<Record<string, { sent?: boolean; sending?: boolean; verifying?: boolean; verified?: boolean; otp?: string; value?: string; verificationId?: string; requestBaseUrl?: string }>>({})
+  const submitLock = useRef(false)
   const otpRequestLocks = useRef<Record<string, boolean>>({})
   const otpVerifyLocks = useRef<Record<string, boolean>>({})
 
   const resetHostedForm = useCallback(() => {
-    setFormValues({}); setFieldErrors({}); setVisiblePasswords({}); setOtpState({}); setActiveNotice(null)
+    setFormValues({}); setGuardian({}); setRegistrationStep(0); setGuardianFileError(''); setFieldErrors({}); setVisiblePasswords({}); setOtpState({}); setActiveNotice(null)
     setMessage(''); setConsentError(''); setConsentGranted(false); setConsentPrincipal(''); setConsentBirthDate('')
   }, [])
   useEffect(() => { setMode(initialMode); resetHostedForm() }, [initialMode, resetHostedForm])
@@ -365,6 +355,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
     }
     const loadDirectConfiguration = async () => {
       setConfigurationReady(false)
+      setRegistrationBaseUrl('')
       setMessage('')
       try {
         const [appResult, ...schemaResults] = await Promise.allSettled([
@@ -373,6 +364,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
         ])
         if (appResult.status === 'fulfilled' && appResult.value.response.ok && appResult.value.data) {
           const application = normalizeApp(appResult.value.data)
+          setRegistrationBaseUrl(appResult.value.baseUrl)
           setApplications((prev) => [application, ...prev.filter((item) => item.id !== application.id && item.clientId !== application.clientId)])
         }
         for (const result of schemaResults) {
@@ -409,7 +401,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
   const currentBirthDate = birthField ? formValues[birthField.name] || '' : ''
   const minorRegistration = currentMode === 'register' && Boolean(birthField && !hostedFieldError({ ...birthField, required: true }, currentBirthDate) && isMinorBirthDate(currentBirthDate))
   const consentFields = currentMode === 'register' ? getConsentRequiredFields(registrationSchema, fields) : []
-  const consentRequired = consentFields.length > 0 || minorRegistration
+  const consentRequired = consentFields.length > 0 && !minorRegistration
   const schemaMissing = Boolean(app && currentMode === 'register' && !registrationSchema) || Boolean(app && currentMode === 'login' && !loginSchema)
   const fieldsMissing = Boolean(app && currentMode === 'login' && loginSchema && fields.length === 0)
   const authSwitchUrl = buildHostedFlowUrl(currentMode === 'register' ? 'login' : 'register', clientId, callbackUri)
@@ -427,6 +419,18 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
   }
   const consentGrantedForCurrentPrincipal = consentGranted && Boolean(currentDataPrincipalId) && consentPrincipal === currentDataPrincipalId && consentBirthDate === currentBirthDate
   const pendingOtpFields = pendingHostedVerifications(otpFields, formValues, otpState)
+  const childAadhaarField = fields.find(field => hostedFieldKind(field) === 'aadhaar')
+
+  const nextRegistrationStep = () => {
+    const errors = Object.fromEntries(fields.map(field => [field.name, hostedFieldError(field, formValues[field.name] || '')]))
+    setFieldErrors(errors)
+    if (Object.values(errors).some(Boolean)) { setMessageTone('error'); setMessage('Complete the required child details before continuing.'); return }
+    if (!childAadhaarField || !/^[0-9]{12}$/.test(formValues[childAadhaarField.name] || '')) {
+      setMessageTone('error'); setMessage('Enter the child’s 12-digit Aadhaar number before continuing.'); return
+    }
+    if (pendingOtpFields.length) { setMessageTone('error'); setMessage('Complete the required verifications before continuing.'); return }
+    setMessage(''); setRegistrationStep(1); window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   useEffect(() => {
     if (currentMode !== 'register' || !initialUsername || !fields.length) return
@@ -470,7 +474,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
         fieldType: canonicalFieldName(field) || field.type || field.name,
         value,
       })
-      setOtpState((prev) => ({ ...prev, [field.name]: { sent: true, sending: false, verified: false, otp: '', value, verificationId: data.verificationId } }))
+      setOtpState((prev) => ({ ...prev, [field.name]: { sent: true, sending: false, verified: false, otp: '', value, verificationId: data.verificationId, requestBaseUrl: data.requestBaseUrl } }))
       setMessageTone('success')
       setMessage(data.message || `OTP sent for ${field.label || field.name}.`)
     } catch (error) {
@@ -513,7 +517,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
         value: currentValue,
         otp: state.otp || '',
         verificationId: state.verificationId || '',
-      })
+      }, state.requestBaseUrl)
       setOtpState((prev) => ({ ...prev, [field.name]: { ...state, verifying: false, verified: true, value: currentValue } }))
       setMessageTone('success')
       setMessage(data.message || `${field.label || field.name} verified successfully.`)
@@ -566,10 +570,12 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
     }
   }
   const submit = async () => {
+    if (submitLock.current) return
     if (currentMode === 'register') {
       const errors = Object.fromEntries(fields.map(field => [field.name, hostedFieldError(field, formValues[field.name] || '')]))
       setFieldErrors(errors)
       if (Object.values(errors).some(Boolean)) return
+      if (minorRegistration && (!guardian.uploadedDoc || guardianFileError)) { setMessageTone('error'); setMessage(guardianFileError || 'Upload a parent/guardian document.'); return }
     }
     if (!app) {
       setMessageTone('error')
@@ -602,6 +608,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
       setMessage('Give consent for the PII fields before registration.')
       return
     }
+    submitLock.current = true
     setSubmitting(true)
     setMessage('')
     try {
@@ -618,13 +625,19 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
           }
           return acc
         }, {})
+        if (birthField && currentBirthDate) submittedFields.date_of_birth = currentBirthDate
+        if (minorRegistration && childAadhaarField) submittedFields.aadhaar = formValues[childAadhaarField.name].trim()
         await hostedIdentityRequest('/api/v1/onboarding/identity/register', {
           clientId,
           redirectUri: callbackUri,
           fields: submittedFields,
           verificationStatus,
-        })
+          guardian: minorRegistration ? guardian : null,
+        }, registrationBaseUrl || ONBOARDING_API_BASE_URL)
         setFormValues({})
+        setGuardian({})
+        setRegistrationStep(0)
+        setGuardianFileError('')
         setFieldErrors({})
         setVisiblePasswords({})
         setOtpState({})
@@ -633,7 +646,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
         setMessageTone('success')
         setMessage(completionPurpose === 'complete_profile'
           ? 'Profile completed successfully. Your trust score can now be refreshed.'
-          : 'Registration completed successfully. You can now login with this username and password.')
+          : minorRegistration ? 'Registration completed. The minor account is inactive pending verification.' : 'Registration completed successfully. You can now login with this username and password.')
         if (returnUrl) {
           window.location.href = returnUrl
           return
@@ -659,6 +672,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
       setMessageTone('error')
       setMessage(error instanceof Error ? error.message : 'Identity OS request failed.')
     } finally {
+      submitLock.current = false
       setSubmitting(false)
     }
   }
@@ -714,8 +728,9 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
         {app && currentMode === 'login' && !loginSchema && <div className="hosted-warning">No published login configuration found for this application. Ask the organization admin to publish a login configuration.</div>}
         {fieldsMissing && <div className="hosted-warning">Login configuration does not define renderable fields. Re-submit this login configuration so Identity OS stores loginFields for this application.</div>}
         {message && <div className={messageTone === 'success' ? 'hosted-success' : 'hosted-error'}>{message}</div>}
-        <form className="hosted-form" onSubmit={(event) => { event.preventDefault(); submit() }}>
-          {fields.map((field) => {
+        {minorRegistration && <p className="hosted-registration-step" aria-live="polite">Step {registrationStep + 1} of 2 · {registrationStep === 0 ? 'Child details' : 'Parent / guardian details'}</p>}
+        <form className="hosted-form" onSubmit={(event) => { event.preventDefault(); if (minorRegistration && registrationStep === 0) nextRegistrationStep(); else submit() }}>
+          {(!minorRegistration || registrationStep === 0) && fields.map((field) => {
             const kind = hostedFieldKind(field)
             const inputId = `hosted-field-${field.name}`
             const input = <input
@@ -757,16 +772,52 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
               {fieldErrors[field.name] && <small id={`${inputId}-error`} className="hosted-field-error" role="alert">{fieldErrors[field.name]}</small>}
             </div>
           })}
+          {minorRegistration && registrationStep === 1 && <fieldset className="hosted-field hosted-guardian-fields">
+            <legend>Provide parent/guardian details</legend>
+            {([
+              ['name', 'Parent/guardian name', 'text'], ['email', 'Parent/guardian email', 'email'],
+              ['contactNo', 'Parent/guardian contact no', 'tel'], ['aadhaarNo', 'Parent/guardian Aadhaar no', 'text'],
+              ['dob', 'Parent/guardian date of birth', 'date'],
+            ] as const).map(([key, label, type]) => <div className="hosted-field" key={key}>
+              <label htmlFor={`guardian-${key}`}>{label}</label>
+              <input id={`guardian-${key}`} type={type} required value={guardian[key] || ''}
+                max={type === 'date' ? localDateToday() : undefined}
+                maxLength={key === 'name' ? 150 : key === 'email' ? 255 : key === 'contactNo' ? 15 : key === 'aadhaarNo' ? 12 : undefined}
+                pattern={key === 'contactNo' ? '[0-9]{10,15}' : key === 'aadhaarNo' ? '[0-9]{12}' : undefined}
+                onChange={event => setGuardian(prev => ({ ...prev, [key]: event.target.value }))} />
+            </div>)}
+            <div className="hosted-field"><label htmlFor="guardian-relation">Relation with parent/guardian</label>
+              <select id="guardian-relation" required value={guardian.relationWithMinor || ''} onChange={event => setGuardian(prev => ({ ...prev, relationWithMinor: event.target.value }))}>
+                <option value="">Select relation</option><option value="PARENT">Parent</option><option value="LEGAL_GUARDIAN">Guardian</option>
+              </select></div>
+            <div className="hosted-field"><label htmlFor="guardian-document">Upload document (maximum 2 MB)</label>
+              <input id="guardian-document" type="file" required={!guardian.uploadedDoc} accept=".pdf,image/*" onChange={event => {
+                const file = event.target.files?.[0]
+                setGuardian(prev => ({ ...prev, uploadedDoc: '' }))
+                if (!file) { setGuardianFileError(''); return }
+                if (file.size > 2 * 1024 * 1024) { setGuardianFileError('Document must be 2 MB or smaller.'); return }
+                setGuardianFileError('')
+                const reader = new FileReader()
+                reader.onload = () => setGuardian(prev => ({ ...prev, uploadedDoc: String(reader.result || '') }))
+                reader.onerror = () => setGuardianFileError('Unable to read document.')
+                reader.readAsDataURL(file)
+              }} />{guardian.uploadedDoc && <small className="hosted-verified-note">Document selected</small>}{guardianFileError && <small className="hosted-field-error" role="alert">{guardianFileError}</small>}</div>
+          </fieldset>}
           {currentMode === 'register' && consentRequired && <div className={`${consentGrantedForCurrentPrincipal ? 'hosted-success' : 'hosted-warning'} hosted-consent-panel`}>
             <span>{consentGrantedForCurrentPrincipal ? 'Consent saved.' : <>{minorRegistration ? "A parent or guardian must consent to the use of the child's personal data." : 'I consent to the collection and processing of my personal data for the stated purpose.'}{' '}<button type="button" className="hosted-consent-link" disabled={consentSubmitting} onClick={giveConsent}>{consentSubmitting ? 'Opening notice...' : 'Click here'}</button></>}</span>
             {consentError && <p className="hosted-field-error" role="alert">{consentError}</p>}
           </div>}
-          {currentMode === 'register' && pendingOtpFields.length > 0 && <div id="hosted-registration-verification" className="hosted-verification-help" role="status" aria-live="polite">
+          {currentMode === 'register' && (!minorRegistration || registrationStep === 0) && pendingOtpFields.length > 0 && <div id="hosted-registration-verification" className="hosted-verification-help" role="status" aria-live="polite">
             <strong>Complete verification before registering:</strong>
             <ul>{pendingOtpFields.map(field => <li key={field.name}><a href={`#hosted-field-${field.name}`}>{field.label || field.name}</a></li>)}</ul>
             <p>Select Verify, enter the code, then select Submit OTP.</p>
           </div>}
-          <button className="primary-button hosted-submit" aria-describedby={currentMode === 'register' && pendingOtpFields.length > 0 ? 'hosted-registration-verification' : undefined} disabled={submitting || consentSubmitting || !app || app.status !== 'approved' || schemaMissing || fields.length === 0 || pendingOtpFields.length > 0 || (currentMode === 'register' && consentRequired && !consentGrantedForCurrentPrincipal)}>{submitting ? 'Processing...' : currentMode === 'register' ? 'Register' : 'Login and return'}</button>
+          {minorRegistration && registrationStep === 0
+            ? <button type="button" className="primary-button hosted-submit" disabled={!app || app.status !== 'approved' || schemaMissing || fields.length === 0} onClick={nextRegistrationStep}>Next</button>
+            : <div className="hosted-step-actions">
+                {minorRegistration && <button type="button" className="secondary-button" disabled={submitting} onClick={() => { setRegistrationStep(0); setMessage(''); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Previous</button>}
+                <button className="primary-button hosted-submit" aria-describedby={currentMode === 'register' && pendingOtpFields.length > 0 ? 'hosted-registration-verification' : undefined} disabled={submitting || consentSubmitting || !app || app.status !== 'approved' || schemaMissing || fields.length === 0 || pendingOtpFields.length > 0 || (currentMode === 'register' && consentRequired && !consentGrantedForCurrentPrincipal)}>{submitting ? 'Processing...' : currentMode === 'register' ? 'Register' : 'Login and return'}</button>
+              </div>}
         </form>
         {clientId && callbackUri && <div className="hosted-auth-switch">
           {currentMode === 'register' ? 'Already registered?' : 'Need an account?'} <a href={authSwitchUrl} onClick={switchHostedMode}>{currentMode === 'register' ? 'Login' : 'Register'}</a>
