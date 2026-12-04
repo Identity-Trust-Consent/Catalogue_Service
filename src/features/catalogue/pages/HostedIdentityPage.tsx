@@ -59,7 +59,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8
 const ONBOARDING_API_BASE_URL = process.env.NEXT_PUBLIC_ONBOARDING_API_BASE_URL || API_BASE_URL.replace(':8080', ':8081')
 const API_BASE_URLS = Array.from(new Set([API_BASE_URL, ONBOARDING_API_BASE_URL]))
 const SELF_HOSTED_APPLICATION_ID = 'app_b713e8eeab81'
-const SELF_HOSTED_APPLICATION_NAME = 'Employee Management System'
+const SELF_HOSTED_APPLICATION_NAME = 'Enterprise Digital Platform'
 
 const safeJson = (value: any) => {
   if (!value) return null
@@ -213,7 +213,7 @@ const fetchHostedJson = async (path: string, timeoutMs = 4000) => {
   const successful = results.find((result): result is PromiseFulfilledResult<{ response: Response; data: any; baseUrl: string }> => result.status === 'fulfilled')
   if (successful) return successful.value
   const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected')
-  throw failed?.reason instanceof Error ? failed.reason : new Error('Identity OS request failed.')
+  throw failed?.reason instanceof Error ? failed.reason : new Error('ASTITVA request failed.')
 }
 
 const hostedIdentityRequest = (path: string, body: Record<string, unknown>, preferredBaseUrl?: string) =>
@@ -262,11 +262,11 @@ const buildHostedFlowUrl = (mode: 'register' | 'login', clientId: string, redire
 function HostedIdentityLoading({ mode }: { mode: HostedMode }) {
   const isRegister = mode === 'register'
   return (
-    <div className="hosted-identity-shell hosted-auth-shell hosted-split-shell hosted-loading-shell" role="status" aria-live="polite" aria-label="Loading Identity OS">
+    <div className="hosted-identity-shell hosted-auth-shell hosted-split-shell hosted-loading-shell" role="status" aria-live="polite" aria-label="Loading ASTITVA">
       <aside className="hosted-auth-art" aria-hidden="true">
         <div className="hosted-art-orbit hosted-art-orbit-one" /><div className="hosted-art-orbit hosted-art-orbit-two" />
         <div className="hosted-art-content">
-          <span className="hosted-art-eyebrow"><Sparkles size={16} />IDENTITY OS</span>
+          <span className="hosted-art-eyebrow"><Sparkles size={16} />ASTITVA</span>
           <div className="hosted-art-symbol"><Fingerprint size={88} strokeWidth={1} /></div>
           <h2>{isRegister ? 'Your next chapter\nstarts here.' : 'Welcome back.\nPick up where you left off.'}</h2>
           <p>{isRegister ? 'Preparing your secure registration experience.' : 'Preparing your secure sign-in experience.'}</p>
@@ -274,12 +274,12 @@ function HostedIdentityLoading({ mode }: { mode: HostedMode }) {
       </aside>
       <section className="hosted-card hosted-auth-card">
         <div className="hosted-auth-surface hosted-loading-surface">
-          <span className="hosted-brand"><AdminIcon name="shield" />Identity OS</span>
+          <span className="hosted-brand"><AdminIcon name="shield" />ASTITVA</span>
           <div className="hosted-loading-title"><span className="hosted-loading-avatar" /><div><span className="hosted-loading-line is-title" /><span className="hosted-loading-line is-subtitle" /></div></div>
           <div className="hosted-loading-field"><span /><i /></div>
           <div className="hosted-loading-field"><span /><i /></div>
           <div className="hosted-loading-button" />
-          <p className="hosted-loading-copy">Loading Identity OS securely...</p>
+          <p className="hosted-loading-copy">Loading ASTITVA securely...</p>
         </div>
       </section>
     </div>
@@ -378,8 +378,8 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
       } catch (error) {
         setMessageTone('error')
         setMessage(error instanceof DOMException && error.name === 'AbortError'
-          ? 'Identity OS configuration lookup timed out. Please check API gateway and onboarding service.'
-          : 'Unable to load Identity OS configuration. Please check API gateway and onboarding service.')
+          ? 'ASTITVA configuration lookup timed out. Please check API gateway and onboarding service.'
+          : 'Unable to load ASTITVA configuration. Please check API gateway and onboarding service.')
       } finally {
         setConfigurationReady(true)
       }
@@ -579,7 +579,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
     }
     if (!app) {
       setMessageTone('error')
-      setMessage('Application was not found. Use the public application id shown in Identity OS, for example app_xxxxx.')
+      setMessage('Application was not found. Use the public application id shown in ASTITVA, for example app_xxxxx.')
       return
     }
     if (!callbackUri) {
@@ -670,7 +670,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
       })
     } catch (error) {
       setMessageTone('error')
-      setMessage(error instanceof Error ? error.message : 'Identity OS request failed.')
+      setMessage(error instanceof Error ? error.message : 'ASTITVA request failed.')
     } finally {
       submitLock.current = false
       setSubmitting(false)
@@ -689,7 +689,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
     return (
       <div className="hosted-identity-shell">
         <section className="hosted-card hosted-choice-card">
-          <span className="hosted-brand"><AdminIcon name="shield" />Identity OS</span>
+          <span className="hosted-brand"><AdminIcon name="shield" />ASTITVA</span>
           <h1>{app?.name || 'Choose Identity Flow'}</h1>
           <p>This request includes a client id, but no flow. Choose whether the user clicked Register or Login.</p>
           <div className="hosted-actions">
@@ -704,9 +704,9 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
 
   return (
     <div className={`hosted-identity-shell hosted-auth-shell hosted-split-shell${currentMode === 'login' ? ' is-login' : ' is-register'}`}>
-      <aside className="hosted-auth-art" aria-label="Identity OS introduction">
+      <aside className="hosted-auth-art" aria-label="ASTITVA introduction">
         <div className="hosted-art-orbit hosted-art-orbit-one" aria-hidden="true" /><div className="hosted-art-orbit hosted-art-orbit-two" aria-hidden="true" />
-        <div className="hosted-art-content"><span className="hosted-art-eyebrow"><Sparkles size={16} aria-hidden="true" />IDENTITY OS</span><div className="hosted-art-symbol" aria-hidden="true"><Fingerprint size={88} strokeWidth={1} /></div>
+        <div className="hosted-art-content"><span className="hosted-art-eyebrow"><Sparkles size={16} aria-hidden="true" />ASTITVA</span><div className="hosted-art-symbol" aria-hidden="true"><Fingerprint size={88} strokeWidth={1} /></div>
           <h2>{currentMode === 'login' ? 'Welcome back.\nPick up where you left off.' : 'Your next chapter\nstarts here.'}</h2>
           <p>{currentMode === 'login' ? 'Sign in to your account and continue to your application.' : 'Create your account with clear choices about how your personal information is used.'}</p>
           <div className="hosted-art-note"><ShieldCheck size={20} aria-hidden="true" /><span>Your identity. Your choices.</span></div>
@@ -715,18 +715,18 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
       <section className="hosted-card hosted-auth-card">
         <div className="hosted-auth-surface">
         <div className="hosted-header">
-          <span className="hosted-brand"><AdminIcon name="shield" />Identity OS</span>
+          <span className="hosted-brand"><AdminIcon name="shield" />ASTITVA</span>
           <span className="status-pill-ui status-approved">{app?.status || 'unknown'}</span>
         </div>
         <div className="hosted-app-summary">
           <span className="hosted-app-icon">{(app?.name || 'A').charAt(0).toUpperCase()}</span>
           <div><h1>{currentMode === 'register' ? 'Create account' : 'Sign in'}</h1><p>{app?.name || 'Unknown application'}</p></div>
         </div>
-        {!app && <div className="hosted-warning">Application not found. Use application id like <code>app_xxxxx</code>, or keep the generated client id available in Identity OS state.</div>}
+        {!app && <div className="hosted-warning">Application not found. Use application id like <code>app_xxxxx</code>, or keep the generated client id available in ASTITVA state.</div>}
         {app && app.status !== 'approved' && <div className="hosted-warning">This application is not active yet.</div>}
         {app && currentMode === 'register' && !registrationSchema && <div className="hosted-warning">No published registration schema found for this application. Ask the organization admin to publish a registration schema.</div>}
         {app && currentMode === 'login' && !loginSchema && <div className="hosted-warning">No published login configuration found for this application. Ask the organization admin to publish a login configuration.</div>}
-        {fieldsMissing && <div className="hosted-warning">Login configuration does not define renderable fields. Re-submit this login configuration so Identity OS stores loginFields for this application.</div>}
+        {fieldsMissing && <div className="hosted-warning">Login configuration does not define renderable fields. Re-submit this login configuration so ASTITVA stores loginFields for this application.</div>}
         {message && <div className={messageTone === 'success' ? 'hosted-success' : 'hosted-error'}>{message}</div>}
         {minorRegistration && <p className="hosted-registration-step" aria-live="polite">Step {registrationStep + 1} of 2 · {registrationStep === 0 ? 'Child details' : 'Parent / guardian details'}</p>}
         <form className="hosted-form" onSubmit={(event) => { event.preventDefault(); if (minorRegistration && registrationStep === 0) nextRegistrationStep(); else submit() }}>

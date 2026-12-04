@@ -21,7 +21,7 @@ export default function PlatformOrganizationsPage() {
   useEffect(() => { setCurrentPage(1) }, [orgsFilter, pageSize])
   useEffect(() => { setCurrentPage((page) => Math.min(page, totalPages)) }, [totalPages])
   return (
-    <PlatformLayout title="Identity OS - Organizations" heading="Organizations">
+    <PlatformLayout title="ASTITVA - Organizations" heading="Organizations">
       <div className="tab-row">{['All','Approved','Pending','Suspended','Rejected'].map((filter) => <button key={filter} type="button" className={`tab ${orgsFilter === filter ? 'active' : ''}`} onClick={() => setOrgsFilter(filter)}>{filter}</button>)}</div>
       <div className="approval-list">{visibleOrganizations.map((org) => (
         <div key={org.id} className="approval-card">

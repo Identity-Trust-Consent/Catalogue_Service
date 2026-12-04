@@ -127,7 +127,7 @@ export default function RegistrationNotice({ notice, onClose, onAccepted, previe
   }
   return <div className="hosted-identity-shell hosted-notice-shell"><section className="hosted-card hosted-notice-card" aria-labelledby="registration-notice-title" aria-busy={busy}>
     <div className="notice-topbar">
-      <span className="hosted-brand"><AdminIcon name="shield" />Identity OS</span>
+      <span className="hosted-brand"><AdminIcon name="shield" />ASTITVA</span>
       <button type="button" className="notice-back" disabled={busy} onClick={onClose}><ArrowLeft size={16} aria-hidden="true" />{preview ? 'Close preview' : guardianApproval ? 'Back to requests' : 'Back to registration'}</button>
     </div>
     <header className="notice-hero">

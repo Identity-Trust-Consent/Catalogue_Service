@@ -15,7 +15,7 @@ export default function PlatformApplicationsPage() {
   })
   const statusIcon = (status: string) => status === 'approved' ? 'check' : status === 'rejected' ? 'rejected' : 'pending'
   return (
-    <PlatformLayout title="Identity OS - Applications" heading="Applications">
+    <PlatformLayout title="ASTITVA - Applications" heading="Applications">
       <div className="panel-copy"><p>Approve and manage applications registered by organizations.</p></div>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,marginBottom:12}}>
         <div style={{display:'flex',gap:8,alignItems:'center'}}><input placeholder="Search applications" value={appSearch} onChange={(e) => setAppSearch(e.target.value)} style={{minWidth:300}} /><select value={appFilterStatus} onChange={(e) => setAppFilterStatus(e.target.value)}><option>All</option><option>Pending</option><option>Approved</option><option>Rejected</option></select></div>

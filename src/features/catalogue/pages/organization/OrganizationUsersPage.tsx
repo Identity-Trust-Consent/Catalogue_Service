@@ -174,7 +174,7 @@ export default function OrganizationUsersPage() {
 
   return (
     <div className="org-dashboard-shell org-console-shell">
-      <OrgSidebar activeItem="All Users Details" />
+      <OrgSidebar activeItem="User Intelligence" />
       <main className="org-main org-console-main org-users-main">
         <OrgTopbar heading={`Users - ${currentOrg?.name || orgId || 'Organization'}`} subtitle="Trust score and identity assurance for registered users." action={<button type="button" className="secondary-button" disabled={loading || !!evaluatingUserKey} onClick={() => setRevision(value => value + 1)}><RefreshCw size={16} aria-hidden="true" />Refresh</button>} />
         <section className="org-console-content org-users-content">

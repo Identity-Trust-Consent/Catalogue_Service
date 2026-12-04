@@ -7,7 +7,7 @@ async function proxy(request: NextRequest, context: Context) {
   const { path } = await context.params
   if (!allowedConsentPath(path, request.method)) return NextResponse.json({ detail: 'Unsupported consent route.' }, { status: 404 })
   const authorization = request.headers.get('authorization')
-  if (!authorization?.startsWith('Bearer ')) return NextResponse.json({ detail: 'Sign in to Identity OS to continue.' }, { status: 401 })
+  if (!authorization?.startsWith('Bearer ')) return NextResponse.json({ detail: 'Sign in to ASTITVA to continue.' }, { status: 401 })
   const base = process.env.CONSENT_SERVICE_URL || 'http://localhost:8088'
   const target = new URL(`${base.replace(/\/$/, '')}/api/v1/consent/${path.map(encodeURIComponent).join('/')}`)
   target.search = request.nextUrl.search

@@ -112,7 +112,7 @@ export default function PlatformSchemasPage() {
   }, [filtered, policyDecisions, policyLoading])
   const statusIcon = (status: string) => status === 'approved' ? 'check' : status === 'rejected' ? 'rejected' : 'pending'
   return (
-    <PlatformLayout title="Identity OS - Schema Approvals" heading="Schema Approvals">
+    <PlatformLayout title="ASTITVA - Schema Approvals" heading="Schema Approvals">
       <div className="platform-schema-page">
         <div className="panel-copy"><p>Review and approve schema definitions and login policies submitted by organizations.</p></div>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,marginBottom:12}}>

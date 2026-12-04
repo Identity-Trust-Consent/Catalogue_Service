@@ -29,7 +29,7 @@ export function trustClaims(token: string) {
 export async function trustRequest<T>(path: string, options: RequestInit = {}, hostedUser = false): Promise<T> {
   if (!hostedUser && keycloak.authenticated) await keycloak.updateToken(30)
   const token = trustToken(hostedUser)
-  if (!token) throw new TrustRequestError('Sign in to Identity OS to use trust management.', 401)
+  if (!token) throw new TrustRequestError('Sign in to ASTITVA to use trust management.', 401)
   const response = await fetch(`/api/catalogue${path}`, { ...options, cache: 'no-store', headers: {
     'Content-Type': 'application/json', ...options.headers, Authorization: `Bearer ${token}`,
   } })

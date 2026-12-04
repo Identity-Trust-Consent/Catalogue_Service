@@ -61,7 +61,7 @@ export default function PlatformSidebar({
     <aside className="side-nav">
       <div className="brand-block">
         <span className="platform-brand-icon"><AdminIcon name="shield" /></span>
-        <span><strong>Identity OS</strong><small>Platform Admin</small></span>
+        <span><strong>ASTITVA</strong><small>Platform Admin</small></span>
       </div>
       {navSections.map((section, sectionIndex) => (
         <div key={sectionIndex} className="nav-section">

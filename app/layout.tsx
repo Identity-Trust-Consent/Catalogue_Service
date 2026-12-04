@@ -9,7 +9,7 @@ import KeycloakProvider from '../src/components/KeycloakProvider'
 
 export const metadata: Metadata = {
   title: 'Catalogue Service',
-  description: 'Identity OS catalogue service',
+  description: 'ASTITVA catalogue service',
 }
 
 export default function RootLayout({

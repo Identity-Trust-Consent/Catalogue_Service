@@ -15,7 +15,7 @@ interface OrgTopbarProps {
 export default function OrgTopbar({ heading, subtitle, action }: OrgTopbarProps) {
   const { currentOrg } = useCatalogue()
   const [profileOpen, setProfileOpen] = useState(false)
-  const displayName = currentOrg?.name || 'Identity OS'
+  const displayName = currentOrg?.name || 'ASTITVA'
   const initials = displayName.split(/[ _-]/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase()
 
   const handleLogout = async () => {

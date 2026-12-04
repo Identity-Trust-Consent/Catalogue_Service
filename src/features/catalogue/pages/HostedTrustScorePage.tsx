@@ -170,7 +170,7 @@ export default function HostedTrustScorePage({ initialClientId = '', initialUser
     <div className="hosted-identity-shell trust-score-shell" onClick={closeTrustScore}>
       <section className="hosted-card trust-score-modal-card" onClick={(event) => event.stopPropagation()}>
         <div className="hosted-header">
-          <span className="hosted-brand"><AdminIcon name="shield" />Identity OS</span>
+          <span className="hosted-brand"><AdminIcon name="shield" />ASTITVA</span>
           <div className="trust-score-header-actions">
             <span className={`trust-score-level ${levelClass}`}>{trustLevelLabel(score?.trustLevel)}</span>
             <button type="button" className="trust-score-close-button" onClick={closeTrustScore} aria-label="Close trust score">
@@ -215,7 +215,7 @@ export default function HostedTrustScorePage({ initialClientId = '', initialUser
               <div className="trust-profile-completion-panel">
                 <div>
                   <h4>Improve your trust score</h4>
-                  <p>Some profile checks may still be pending. Complete your Identity OS profile to verify details like email, mobile, or Aadhaar when required.</p>
+                  <p>Some profile checks may still be pending. Complete your ASTITVA profile to verify details like email, mobile, or Aadhaar when required.</p>
                 </div>
                 <a className="primary-button trust-profile-completion-button" href={completeProfileUrl}>Complete profile</a>
               </div>

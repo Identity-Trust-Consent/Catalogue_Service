@@ -59,9 +59,9 @@ export default function GuardianConsentPage() {
     setNotice(null); setActiveId(null); setCode(''); setMessage('Consent saved. The minor account is active.'); load()
   }} />
   return <div className="hosted-identity-shell hosted-auth-shell hosted-split-shell">
-    <aside className="hosted-auth-art" aria-hidden="true"><div className="hosted-art-content"><span className="hosted-art-eyebrow">IDENTITY OS</span><div className="hosted-art-symbol"><Fingerprint size={88} strokeWidth={1} /></div><h2>Parent / guardian consent</h2><p>Review and manage consent requests for a child.</p></div></aside>
+    <aside className="hosted-auth-art" aria-hidden="true"><div className="hosted-art-content"><span className="hosted-art-eyebrow">ASTITVA</span><div className="hosted-art-symbol"><Fingerprint size={88} strokeWidth={1} /></div><h2>Parent / guardian consent</h2><p>Review and manage consent requests for a child.</p></div></aside>
     <section className="hosted-card hosted-auth-card"><div className="hosted-auth-surface">
-      <span className="hosted-brand"><ShieldCheck size={20} />Identity OS</span><h1>Parent / guardian consent</h1>
+      <span className="hosted-brand"><ShieldCheck size={20} />ASTITVA</span><h1>Parent / guardian consent</h1>
       <p>Confirm access to your email before reviewing a child?s notice.</p>
       {error && <div className="hosted-error" role="alert">{error}</div>}
       {message && <div className="hosted-success" role="status">{message}</div>}

@@ -43,7 +43,7 @@ function RecordsScreen({ mode, publicId }: { mode: Mode; publicId?: string }) {
     <OrgSidebar activeItem="Consent Management" />
     <main className="org-main org-console-main"><OrgTopbar heading={title} />
       <section className="repository-content records-content">
-        {!access.ready ? <Loading message="Checking your access" /> : !access.read ? <div className="repository-error" role="alert">Sign in with an Identity OS administrator or consent read role to view these records. <Link href="/organization">Sign in</Link></div> : publicId ? <NoticeDetail key={publicId} publicId={publicId} mode={mode} /> : <RecordsList key={mode} mode={mode} />}
+        {!access.ready ? <Loading message="Checking your access" /> : !access.read ? <div className="repository-error" role="alert">Sign in with an ASTITVA administrator or consent read role to view these records. <Link href="/organization">Sign in</Link></div> : publicId ? <NoticeDetail key={publicId} publicId={publicId} mode={mode} /> : <RecordsList key={mode} mode={mode} />}
       </section>
     </main>
   </div>

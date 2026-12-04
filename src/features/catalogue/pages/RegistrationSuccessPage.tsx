@@ -18,7 +18,7 @@ export default function RegistrationSuccessPage() {
 
   return (
     <section className="panel-page success-page">
-      <PageHeader title="Identity OS - Organization Registered" onBack={() => setView('home')} />
+      <PageHeader title="ASTITVA - Organization Registered" onBack={() => setView('home')} />
       <div className="success-box">
         <div className="success-status">Registered successfully</div>
         <h2>Your organization workspace is ready</h2>

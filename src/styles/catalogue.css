@@ -6283,7 +6283,7 @@ textarea {
 }
 .notice-guardian-method-help { grid-column:1/-1; margin:0; color:#52627b; font-size:13px; }
 
-/* Registration notice: keep the consent step visually continuous with Identity OS sign-in and registration. */
+/* Registration notice: keep the consent step visually continuous with ASTITVA sign-in and registration. */
 .hosted-identity-shell.hosted-notice-shell {
   min-height:100vh;
   padding:clamp(24px,4vw,56px) 24px;
@@ -6413,7 +6413,7 @@ textarea {
   .hosted-identity-shell.hosted-notice-shell { padding:14px 10px; background-attachment:scroll; }
 }
 
-/* Light Identity OS theme, shared by the hosted login, registration, and consent notice. */
+/* Light ASTITVA theme, shared by the hosted login, registration, and consent notice. */
 .hosted-identity-shell.hosted-split-shell {
   background:#f3f6fc;
 }
