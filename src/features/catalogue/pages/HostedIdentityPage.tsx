@@ -699,6 +699,23 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
         redirectUri: callbackUri,
         fields: submittedFields,
       })
+      if (tokenResponse.accessToken) {
+        try {
+          const deviceRequest = (operation: 'check' | 'remember') => fetch(`${ONBOARDING_API_BASE_URL}/api/v1/onboarding/identity/browser/${operation}`, {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenResponse.accessToken}` },
+            body: JSON.stringify({ clientId, displayName: navigator.userAgent.slice(0, 150) }),
+          })
+          const check = await deviceRequest('check')
+          if (check.ok) {
+            const device = await check.json()
+            if (!device.recognized && window.confirm('Remember this browser for future sign-ins?')) {
+              const remembered = await deviceRequest('remember')
+              if (!remembered.ok) window.alert('This browser could not be remembered. You can still sign in.')
+            }
+          }
+        } catch { /* Device evidence is unavailable; do not block a valid login. */ }
+      }
       // Keep the authenticated user's token scoped to this browser tab for the hosted trust view.
       if (tokenResponse.accessToken) sessionStorage.setItem('identity_os_trust_user_token', tokenResponse.accessToken)
       redirectWithParams(callbackUri, {
