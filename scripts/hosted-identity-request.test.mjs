@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+
 import { hostedPost } from '../src/features/catalogue/pages/hosted-identity-request.mjs'
 
 test('explains when the running onboarding service does not have the login OTP endpoint', async () => {
@@ -41,4 +42,5 @@ test('a successful registration returns the successful result', async () => {
 test('an actual duplicate response is preserved', async () => {
   const fetcher = async () => new Response(JSON.stringify({ message: 'Username is already registered.' }), { status: 409 })
   await assert.rejects(hostedPost(urls, path, body, urls[0], fetcher), /Username is already registered/)
+
 })

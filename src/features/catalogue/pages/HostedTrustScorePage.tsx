@@ -21,12 +21,17 @@ interface HostedApplication {
   orgId?: string
 }
 
+const applicationDisplayName = (value?: string) => {
+  const name = value?.trim()
+  if (!name || name.toLowerCase() === 'employee management system') return 'Enterprise Digital Platform'
+  return name
+}
 
 const normalizeApp = (app: any): HostedApplication => ({
   id: app.applicationId || app.clientId || app.application_id || app.id || '',
   applicationId: app.applicationId || app.application_id || app.clientId || app.client_id || '',
   clientId: app.clientId || app.client_id || app.id || '',
-  name: app.name || app.applicationName || 'Connected application',
+  name: applicationDisplayName(app.name || app.applicationName),
   redirectUri: app.redirectUri || app.redirect_uri || '',
   organizationId: app.organizationId || app.organization_id || app.orgId || app.org_id || '',
   orgId: app.orgId || app.organizationId || app.organization_id || '',

@@ -262,6 +262,8 @@ input[readonly], textarea[readonly] { background: var(--grey-50); }
 .dashboard-kpi-card { display: flex; flex-direction: column; justify-content: center; min-height: 130px; padding: 18px; border: 1px solid var(--grey-200); border-top: 3px solid var(--stat-accent, var(--brand-500)); border-radius: 10px; background: var(--grey-50); }
 .dashboard-kpi-card.green { --stat-accent: #14b8a6; }.dashboard-kpi-card.orange { --stat-accent: #f59e0b; }.dashboard-kpi-card.blue { --stat-accent: var(--brand-500); }
 .dashboard-kpi-card span, .dashboard-kpi-card small { color: var(--grey-500); font-size: 12px; }.dashboard-kpi-card strong { margin: 7px 0 4px; color: var(--grey-900); font-size: 28px; line-height: 1; }
+.dashboard-kpi-card .dashboard-kpi-icon { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 10px; border-radius: 10px; background: #fff; color: var(--stat-accent, var(--brand-500)); }
+.dashboard-kpi-icon .admin-icon { width: 18px; height: 18px; }
 .trust-dashboard-section .dashboard-trust-panel { padding: 20px; box-shadow: none; }
 .dashboard-see-more { display: inline-block; margin-top: 10px; color: var(--brand-600); font-size: 13px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .consent-dashboard-metrics { display: flex; gap: 16px; }.consent-dashboard-metrics .dashboard-kpi-card { width: min(250px, 100%); }

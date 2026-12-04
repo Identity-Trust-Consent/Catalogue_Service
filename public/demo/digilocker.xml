@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic test data only. Signature fields are placeholders. -->
+<EaadharXamlSchema>
+  <KycRes>
+    <Rar>DEMO</Rar>
+    <UidData>
+      <Poi>
+        <dob>02/09/1990</dob>
+        <gender>M</gender>
+        <name>Demo Guardian</name>
+      </Poi>
+      <Poa>
+        <co>Demo co</co>
+        <country>Demo country</country>
+        <dist>Demo dist</dist>
+        <lm>Demo lm</lm>
+        <loc>Demo loc</loc>
+        <pc>Demo pc</pc>
+        <state>Demo state</state>
+        <vtc>Demo vtc</vtc>
+      </Poa>
+      <LData>
+        <co>Demo co</co>
+        <country>Demo country</country>
+        <dist>Demo dist</dist>
+        <lang>Demo lang</lang>
+        <lm>Demo lm</lm>
+        <loc>Demo loc</loc>
+        <name>Demo name</name>
+        <pc>Demo pc</pc>
+        <state>Demo state</state>
+        <vtc>Demo vtc</vtc>
+      </LData>
+      <Pht>DEMO_PHOTO</Pht>
+      <Prn>
+        <type>demo</type>
+        <text>Sample document</text>
+      </Prn>
+      <tkn>DEMO_TOKEN</tkn>
+      <uid>DEMO_UID</uid>
+    </UidData>
+    <Signature>
+      <SignedInfo>
+        <CanonicalizationMethod>
+          <Algorithm>DEMO</Algorithm>
+        </CanonicalizationMethod>
+        <SignatureMethod>
+          <Algorithm>DEMO</Algorithm>
+        </SignatureMethod>
+        <Reference>
+          <Transforms>
+            <Transform>
+              <Algorithm>DEMO</Algorithm>
+            </Transform>
+          </Transforms>
+          <DigestMethod>
+            <Algorithm>DEMO</Algorithm>
+          </DigestMethod>
+          <DigestValue>DEMO</DigestValue>
+          <URI>DEMO</URI>
+        </Reference>
+      </SignedInfo>
+      <SignatureValue>DEMO</SignatureValue>
+      <KeyInfo>
+        <X509Data>
+          <X509SubjectName>DEMO</X509SubjectName>
+          <X509Certificate>DEMO</X509Certificate>
+        </X509Data>
+      </KeyInfo>
+      <xmlns>DEMO</xmlns>
+    </Signature>
+    <code>DEMO</code>
+    <ret>y</ret>
+    <ts>2026-11-25T00:00:00</ts>
+    <ttl>DEMO</ttl>
+    <txn>DEMO_TRANSACTION</txn>
+  </KycRes>
+</EaadharXamlSchema>
