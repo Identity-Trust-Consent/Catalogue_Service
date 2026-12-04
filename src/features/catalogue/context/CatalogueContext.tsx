@@ -369,6 +369,8 @@ export function CatalogueProvider({ children, initialView = 'home' }: CatalogueP
       status: schema.status === 'APPROVED' || schema.status === 'PUBLISHED' ? 'approved' : schema.status === 'REJECTED' ? 'rejected' : schema.status === 'DRAFT' ? 'draft' : 'pending',
       changeSummary: schema.changeSummary,
       createdAt: schema.createdAt ? new Date(schema.createdAt).toLocaleString() : new Date().toLocaleString(),
+      createdBy: schema.createdBy || undefined,
+      activatedBy: schema.activatedBy || undefined,
       approvedAt: schema.publishedAt ? new Date(schema.publishedAt).toLocaleString() : undefined,
     }
   }
@@ -428,6 +430,11 @@ export function CatalogueProvider({ children, initialView = 'home' }: CatalogueP
     const query = schemaType ? `?schemaType=${encodeURIComponent(schemaType)}` : ''
     const data = await backendRequest<any[]>(`/api/v1/onboarding/organizations/${encodeURIComponent(organizationId)}/schemas/versions${query}`)
     return data.map(mapBackendSchema)
+  }
+
+  const loadActiveLoginSchema = async (clientId: string) => {
+    const data = await backendRequest<any>(`/api/v1/onboarding/identity/schema?clientId=${encodeURIComponent(clientId)}&schemaType=LOGIN`)
+    return mapBackendSchema(data)
   }
 
   useEffect(() => {
@@ -883,7 +890,7 @@ export function CatalogueProvider({ children, initialView = 'home' }: CatalogueP
       setAppSearch, setConfirmModal, setConfirmProcessing, setLoginPublishModal, setOrgApprovalModal,
       setOrgLoginChannel, setOrgLoginId, setOrgOtp, setOrgsFilter, setPlatformLogin, setPolicyPreviewModal, setPublishModal,
       setRegisterAppForm, setRegisterAppModal, setRequestModal, setSchemaFilterStatus, setSchemas, setSchemaSearch, setSchemaTab,
-      loadIdentitySchemaVersions, registrationError, registrationSubmitting, setOrganizations, setView, step, submitIdentitySchemaVersion, submitRegistration, successData, suspendOrganization, unsuspendOrganization, updateRegistrationField, view,
+      loadIdentitySchemaVersions, loadActiveLoginSchema, registrationError, registrationSubmitting, setOrganizations, setView, step, submitIdentitySchemaVersion, submitRegistration, successData, suspendOrganization, unsuspendOrganization, updateRegistrationField, view,
     }}>
       {children}
     </CatalogueContext.Provider>

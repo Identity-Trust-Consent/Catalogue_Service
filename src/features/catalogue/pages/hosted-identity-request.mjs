@@ -14,10 +14,20 @@ export async function hostedPost(
       })
     } catch (error) {
       lastError = error
+      // A lost response can still mean an OTP was sent. Retrying through another
+      // endpoint can replace the challenge or trigger throttling.
+      if (path.endsWith('/identity/login/email-otp/request')) {
+        throw new Error('The OTP response was not received. Wait briefly, then request a new code.')
+      }
       continue
     }
     const data = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(data.message || data.error || `Request failed: ${response.status}`)
+    if (!response.ok) {
+      if (response.status === 404 && path.startsWith('/api/v1/onboarding/identity/login/email-otp/')) {
+        throw new Error('The email OTP login endpoint is unavailable. Restart onboarding-and-identity-service with the latest code, then try again.')
+      }
+      throw new Error(data.message || data.error || `Request failed: ${response.status}`)
+    }
     return { ...data, requestBaseUrl: baseUrl }
   }
   if (preferredBaseUrl && path.endsWith('/identity/register')) {
