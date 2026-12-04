@@ -128,6 +128,8 @@ export interface SchemaRecord {
   status: string
   changeSummary?: string
   createdAt: string
+  createdBy?: string
+  activatedBy?: string
   approvedAt?: string
   rejectedAt?: string
 }
