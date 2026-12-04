@@ -5,7 +5,9 @@ import { Eye, EyeOff, ShieldCheck, Fingerprint, Sparkles } from 'lucide-react'
 import { AdminIcon } from '../../../components/ui'
 import { hostedFieldError, hostedFieldKind, isMinorBirthDate, localDateToday, pendingHostedVerifications } from './hosted-field-validation'
 import RegistrationNotice, { type RegistrationNoticeData } from './RegistrationNotice'
+
 import { hostedPost } from './hosted-identity-request.mjs'
+
 
 type HostedMode = 'register' | 'login' | 'choice'
 
@@ -59,7 +61,18 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8
 const ONBOARDING_API_BASE_URL = process.env.NEXT_PUBLIC_ONBOARDING_API_BASE_URL || API_BASE_URL.replace(':8080', ':8081')
 const API_BASE_URLS = Array.from(new Set([API_BASE_URL, ONBOARDING_API_BASE_URL]))
 const SELF_HOSTED_APPLICATION_ID = 'app_b713e8eeab81'
+
+//const SELF_HOSTED_APPLICATION_NAME = 'Employee Management System'
+const GUARDIAN_FIELDS = [
+  ['name', 'Parent/guardian name', 'text'],
+  ['email', 'Parent/guardian email', 'email'],
+  ['contactNo', 'Parent/guardian contact no', 'tel'],
+  ['aadhaarNo', 'Parent/guardian Aadhaar no', 'text'],
+  ['dob', 'Parent/guardian date of birth', 'date'],
+] as const
+
 const SELF_HOSTED_APPLICATION_NAME = 'Enterprise Digital Platform'
+
 
 const safeJson = (value: any) => {
   if (!value) return null
@@ -216,8 +229,10 @@ const fetchHostedJson = async (path: string, timeoutMs = 4000) => {
   throw failed?.reason instanceof Error ? failed.reason : new Error('ASTITVA request failed.')
 }
 
+
 const hostedIdentityRequest = (path: string, body: Record<string, unknown>, preferredBaseUrl?: string) =>
   hostedPost(API_BASE_URLS, path, body, preferredBaseUrl)
+
 
 const hostedVerificationRequest = async (path: string, body: Record<string, unknown>, preferredBaseUrl?: string) => {
   const data = await hostedIdentityRequest(path, body, preferredBaseUrl)
@@ -311,6 +326,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
   const loginOtpIdentity = useRef({ username: '', email: '' })
   const [messageTone, setMessageTone] = useState<'error' | 'success'>('error')
   const [submitting, setSubmitting] = useState(false)
+  //const submitLock = useRef(false)
   const [consentSubmitting, setConsentSubmitting] = useState(false)
   const [consentError, setConsentError] = useState('')
   const [activeNotice, setActiveNotice] = useState<RegistrationNoticeData | null>(null)
@@ -610,6 +626,15 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
       const errors = Object.fromEntries(fields.map(field => [field.name, hostedFieldError(field, formValues[field.name] || '')]))
       setFieldErrors(errors)
       if (Object.values(errors).some(Boolean)) return
+      if (minorRegistration) {
+        const requiredGuardianFields = [...GUARDIAN_FIELDS, ['relationWithMinor', 'Relation with parent/guardian']] as const
+        const missingGuardianField = requiredGuardianFields.find(([key]) => !guardian[key]?.trim())
+        if (missingGuardianField) {
+          setMessageTone('error')
+          setMessage(`${missingGuardianField[1]} is required.`)
+          return
+        }
+      }
       if (minorRegistration && (!guardian.uploadedDoc || guardianFileError)) { setMessageTone('error'); setMessage(guardianFileError || 'Upload a parent/guardian document.'); return }
     }
     if (!app) {
@@ -816,23 +841,19 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
           })}
           {minorRegistration && registrationStep === 1 && <fieldset className="hosted-field hosted-guardian-fields">
             <legend>Provide parent/guardian details</legend>
-            {([
-              ['name', 'Parent/guardian name', 'text'], ['email', 'Parent/guardian email', 'email'],
-              ['contactNo', 'Parent/guardian contact no', 'tel'], ['aadhaarNo', 'Parent/guardian Aadhaar no', 'text'],
-              ['dob', 'Parent/guardian date of birth', 'date'],
-            ] as const).map(([key, label, type]) => <div className="hosted-field" key={key}>
-              <label htmlFor={`guardian-${key}`}>{label}</label>
+            {GUARDIAN_FIELDS.map(([key, label, type]) => <div className="hosted-field" key={key}>
+              <label htmlFor={`guardian-${key}`}>{label} <span aria-hidden="true">*</span></label>
               <input id={`guardian-${key}`} type={type} required value={guardian[key] || ''}
                 max={type === 'date' ? localDateToday() : undefined}
                 maxLength={key === 'name' ? 150 : key === 'email' ? 255 : key === 'contactNo' ? 15 : key === 'aadhaarNo' ? 12 : undefined}
                 pattern={key === 'contactNo' ? '[0-9]{10,15}' : key === 'aadhaarNo' ? '[0-9]{12}' : undefined}
                 onChange={event => setGuardian(prev => ({ ...prev, [key]: event.target.value }))} />
             </div>)}
-            <div className="hosted-field"><label htmlFor="guardian-relation">Relation with parent/guardian</label>
+            <div className="hosted-field"><label htmlFor="guardian-relation">Relation with parent/guardian <span aria-hidden="true">*</span></label>
               <select id="guardian-relation" required value={guardian.relationWithMinor || ''} onChange={event => setGuardian(prev => ({ ...prev, relationWithMinor: event.target.value }))}>
                 <option value="">Select relation</option><option value="PARENT">Parent</option><option value="LEGAL_GUARDIAN">Guardian</option>
               </select></div>
-            <div className="hosted-field"><label htmlFor="guardian-document">Upload document (maximum 2 MB)</label>
+            <div className="hosted-field"><label htmlFor="guardian-document">Upload document (maximum 2 MB) <span aria-hidden="true">*</span></label>
               <input id="guardian-document" type="file" required={!guardian.uploadedDoc} accept=".pdf,image/*" onChange={event => {
                 const file = event.target.files?.[0]
                 setGuardian(prev => ({ ...prev, uploadedDoc: '' }))

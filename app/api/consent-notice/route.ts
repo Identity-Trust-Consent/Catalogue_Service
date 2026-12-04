@@ -56,7 +56,13 @@ export async function PATCH(request: NextRequest) {
       || typeof body.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(body.token) || !body.guardian || typeof body.guardian !== 'object') {
     return NextResponse.json({ detail: 'A valid notice, token and guardian details are required.' }, { status: 400 })
   }
+  if (body.action === 'send-email-otp') {
+    return forward(`/${body.noticeId}/guardian-email-otp`, { email: body.guardian.email }, body.token)
+  }
+  if (body.action === 'verify-email-otp') {
+    return forward(`/${body.noticeId}/guardian-email-otp/verify`, { email: body.guardian.email, otp: body.guardian.otp }, body.token)
+  }
   const { name, email, mobile, dateOfBirth, relationship, declaration, verificationMethod, aadhaar, otp, demoCode } = body.guardian
-  const otpMethod = verificationMethod === 'phone' || verificationMethod === 'aadhaar'
+  const otpMethod = verificationMethod === 'phone' || verificationMethod === 'aadhaar' || verificationMethod === 'email'
   return forward(`/${body.noticeId}/guardian-verification`, { name, email, ...(verificationMethod === 'phone' ? { mobile } : {}), dateOfBirth, relationship, declaration: declaration === true, verificationMethod, ...(verificationMethod === 'aadhaar' ? { aadhaar } : {}), ...(otpMethod ? { otp } : { demoCode }) }, body.token)
 }

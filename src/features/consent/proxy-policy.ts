@@ -1,6 +1,7 @@
 const resources = new Set(['business-units', 'user-attributes', 'purposes-of-processing', 'consent-purposes', 'data-processors'])
 export function allowedConsentPath(path: string[], method: string) {
   if (!path.length || path.some(segment => !segment || segment === '.' || segment === '..' || /[\\/%\x00-\x1f]/.test(segment))) return false
+  if (path[0] === 'given') return path.length === 1 && method === 'GET'
   if (path[0] === 'admin-consents') {
     if (path.length === 1) return method === 'GET'
     return path.length === 3 && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(path[1]) && ['revoke', 'update'].includes(path[2]) && method === 'POST'
