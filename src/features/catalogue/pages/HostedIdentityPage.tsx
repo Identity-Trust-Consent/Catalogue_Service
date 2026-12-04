@@ -305,6 +305,10 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
   const [queryReady, setQueryReady] = useState(false)
   const [configurationReady, setConfigurationReady] = useState(false)
   const [message, setMessage] = useState('')
+  const [loginOtp, setLoginOtp] = useState<{ id: string; username: string; email: string; baseUrl?: string; verified: boolean } | null>(null)
+  const [loginOtpSending, setLoginOtpSending] = useState(false)
+  const loginOtpRequestLock = useRef(false)
+  const loginOtpIdentity = useRef({ username: '', email: '' })
   const [messageTone, setMessageTone] = useState<'error' | 'success'>('error')
   const [submitting, setSubmitting] = useState(false)
   const [consentSubmitting, setConsentSubmitting] = useState(false)
@@ -394,6 +398,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
   const loginSchema = getApprovedSchema(schemas, app, 'login')
   const currentMode = mode === 'choice' ? 'choice' : mode
   const fields = currentMode === 'register' ? [...getRegistrationFields(registrationSchema)].sort((a, b) => Number(hostedFieldKind(b) === 'date') - Number(hostedFieldKind(a) === 'date')) : getLoginFields(loginSchema)
+  const loginEmailOtp = currentMode === 'login' && loginSchema?.schemaJson?.authenticationMethods?.includes('PASSWORD') && loginSchema?.schemaJson?.authenticationMethods?.includes('EMAIL_OTP')
   const otpFields = currentMode === 'register' ? fields.filter(requiresOtpVerification) : []
   const currentSubmittedFields = buildIdentityFieldsPayload(fields, formValues)
   const currentDataPrincipalId = currentSubmittedFields.email || currentSubmittedFields.username || currentSubmittedFields.mobile || currentSubmittedFields.phone || ''
@@ -440,10 +445,40 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
   }, [currentMode, fields, initialUsername])
 
   const updateField = (name: string, value: string) => {
+    if (name === 'username' || name === 'email') {
+      loginOtpIdentity.current = { ...loginOtpIdentity.current, [name]: value.trim() }
+      setLoginOtp(null)
+    }
     setFormValues((prev) => ({ ...prev, [name]: value }))
     const field = fields.find(item => item.name === name)
     if (field && fieldErrors[name]) setFieldErrors(prev => ({ ...prev, [name]: hostedFieldError(field, value) }))
     setOtpState((prev) => prev[name]?.verified && prev[name]?.value !== value ? { ...prev, [name]: { sent: false, verified: false, otp: '', value } } : prev)
+  }
+  const requestLoginOtp = async () => {
+    if (loginOtpRequestLock.current) return
+    loginOtpRequestLock.current = true
+    setLoginOtpSending(true)
+    try {
+      const username = (formValues.username || '').trim(), email = (formValues.email || '').trim()
+      if (!username || !email) throw new Error('Enter your username and email first.')
+      loginOtpIdentity.current = { username, email }
+      const result = await hostedVerificationRequest('/api/v1/onboarding/identity/login/email-otp/request', { clientId, username, email }, ONBOARDING_API_BASE_URL)
+      if (loginOtpIdentity.current.username !== username || loginOtpIdentity.current.email !== email) return
+      setLoginOtp({ id: result.verificationId, username, email, baseUrl: result.requestBaseUrl, verified: false })
+      setMessageTone('success'); setMessage(result.message || 'Email OTP sent.')
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Unable to send OTP.'
+      if (loginOtp && reason.includes('Please wait before requesting another OTP')) {
+        setMessageTone('success'); setMessage('Use the OTP already sent to your email.')
+      } else { setMessageTone('error'); setMessage(reason) }
+    } finally { loginOtpRequestLock.current = false; setLoginOtpSending(false) }
+  }
+  const verifyLoginOtp = async () => {
+    try {
+      if (!loginOtp) throw new Error('Request an email OTP first.')
+      const result = await hostedVerificationRequest('/api/v1/onboarding/identity/login/email-otp/verify', { clientId, username: loginOtp.username, email: loginOtp.email, verificationId: loginOtp.id, otp: formValues.otp || '' }, loginOtp.baseUrl)
+      setLoginOtp({ ...loginOtp, verified: true }); setMessageTone('success'); setMessage(result.message || 'Email verified.')
+    } catch (error) { setMessageTone('error'); setMessage(error instanceof Error ? error.message : 'Unable to verify OTP.') }
   }
   const sendDummyOtp = async (field: HostedField) => {
     const value = String(formValues[field.name] || '').trim()
@@ -587,6 +622,9 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
       setMessage('Redirect URI is missing for this application.')
       return
     }
+    if (loginEmailOtp && (!loginOtp?.verified || loginOtp.username !== (formValues.username || '').trim() || loginOtp.email !== (formValues.email || '').trim())) {
+      setMessageTone('error'); setMessage('Verify your registered email before signing in.'); return
+    }
     const missing = fields.find((field) => field.required && !String(formValues[field.name] || '').trim())
     if (missing) {
       setMessageTone('error')
@@ -613,6 +651,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
     setMessage('')
     try {
       const submittedFields = buildIdentityFieldsPayload(fields, formValues)
+      if (loginEmailOtp && loginOtp) submittedFields.emailVerificationId = loginOtp.id
       const username = submittedFields.username || submittedFields.email || submittedFields.mobile || ''
 
       if (currentMode === 'register') {
@@ -669,6 +708,7 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
         username,
       })
     } catch (error) {
+      if (currentMode === 'login' && loginEmailOtp) setLoginOtp(null)
       setMessageTone('error')
       setMessage(error instanceof Error ? error.message : 'ASTITVA request failed.')
     } finally {
@@ -756,6 +796,8 @@ export default function HostedIdentityPage({ initialClientId = '', initialRedire
                 ? <select id={inputId} value={formValues[field.name] || ''} onChange={(event) => updateField(field.name, event.target.value)}><option value="">Select {field.label || field.name}</option>{(field.options || []).map((option) => <option key={option} value={option}>{option}</option>)}</select>
                 : field.type === 'checkbox'
                   ? <input id={inputId} type="checkbox" checked={formValues[field.name] === 'true'} onChange={(event) => updateField(field.name, String(event.target.checked))} />
+                  : loginEmailOtp && (field.name === 'email' || field.name === 'otp')
+                    ? <div className="hosted-verify-input-row">{input}<button type="button" className="hosted-verify-button" onClick={field.name === 'email' ? requestLoginOtp : verifyLoginOtp} disabled={field.name === 'email' ? loginOtpSending : (!loginOtp || loginOtp.verified || loginOtpSending)}>{field.name === 'email' ? loginOtpSending ? 'Sending...' : 'Send OTP' : loginOtp?.verified ? 'Verified' : 'Verify OTP'}</button></div>
                   : requiresOtpVerification(field) && currentMode === 'register'
                     ? <div className="hosted-verify-field">
                         <div className="hosted-verify-input-row">

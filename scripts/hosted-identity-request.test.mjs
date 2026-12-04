@@ -1,6 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { hostedPost } from '../src/features/catalogue/pages/hosted-identity-request.mjs'
+
+test('explains when the running onboarding service does not have the login OTP endpoint', async () => {
+  const fetcher = async () => ({ ok: false, status: 404, json: async () => ({ error: 'Not Found' }) })
+  await assert.rejects(hostedPost(['http://localhost:8081'], '/api/v1/onboarding/identity/login/email-otp/request', {}, undefined, fetcher), /Restart onboarding-and-identity-service/)
+})
+
+test('does not repeat a login OTP request after a lost response', async () => {
+  let calls = 0
+  const fetcher = async () => { calls++; throw new Error('network error') }
+  await assert.rejects(hostedPost(['http://localhost:8080', 'http://localhost:8081'], '/api/v1/onboarding/identity/login/email-otp/request', {}, undefined, fetcher), /OTP response was not received/)
+  assert.equal(calls, 1)
+})
 const urls = ['http://gateway', 'http://onboarding']
 const path = '/api/v1/onboarding/identity/register'
 const body = { clientId: 'app_test' }

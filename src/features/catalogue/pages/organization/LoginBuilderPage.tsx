@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AdminIcon } from '../../../../components/ui'
 import type { SchemaRecord } from '../../../../types/catalogue'
@@ -22,6 +22,14 @@ const authOptions = [
 const schemaEndpointHint = 'Schema API is not available on the running backend. Restart onboarding-and-identity-service with the latest code, then submit again.'
 
 const buildLoginFields = (methods: string[]) => {
+  if (methods.includes('PASSWORD') && methods.includes('EMAIL_OTP')) {
+    return [
+      { name: 'username', type: 'text', label: 'Username', required: true },
+      { name: 'password', type: 'password', label: 'Password', required: true },
+      { name: 'email', type: 'email', label: 'Email', required: true },
+      { name: 'otp', type: 'text', label: 'Email OTP', required: true },
+    ]
+  }
   if (methods.includes('EMAIL_PASSWORD')) {
     return [
       { name: 'email', type: 'email', label: 'Email', required: true },
@@ -63,14 +71,12 @@ const renderLoginPreviewControl = (field: any) => {
 }
 
 export default function LoginBuilderPage() {
-  const { applications, currentOrg, loadIdentitySchemaVersions, orgLoginId, refreshCatalogueData, setView, submitIdentitySchemaVersion } = useCatalogue()
+  const { applications, currentOrg, loadIdentitySchemaVersions, loadActiveLoginSchema, orgLoginId, refreshCatalogueData, setView, submitIdentitySchemaVersion } = useCatalogue()
   const orgId = currentOrg?.id || orgLoginId
   const orgApps = useMemo(() => applications.filter((app) => app.orgId === orgId && app.status === 'approved'), [applications, orgId])
   const [selectedAppId, setSelectedAppId] = useState(() => orgApps[0]?.id || '')
   const [selectedMethods, setSelectedMethods] = useState<string[]>(() => { try { const raw = readStorage('catalogue_login_builder_methods'); return raw ? JSON.parse(raw) : ['PASSWORD'] } catch { return ['PASSWORD'] } })
   const [flowSteps, setFlowSteps] = useState<string[]>(() => { try { const raw = readStorage('catalogue_login_builder_flow'); return raw ? JSON.parse(raw) : ['Identifier', 'Identity Lookup', 'Authentication Verification', 'MFA Check', 'Token Redirect'] } catch { return ['Identifier', 'Identity Lookup', 'Authentication Verification', 'MFA Check', 'Token Redirect'] } })
-  const [mfaEnabled, setMfaEnabled] = useState(() => { try { const raw = readStorage('catalogue_login_builder_mfa'); return raw ? JSON.parse(raw) : true } catch { return true } })
-  const [mfaMethods, setMfaMethods] = useState<string[]>(() => { try { const raw = readStorage('catalogue_login_builder_mfa_methods'); return raw ? JSON.parse(raw) : ['OTP'] } catch { return ['OTP'] } })
   const [riskAuth, setRiskAuth] = useState(() => { try { const raw = readStorage('catalogue_login_builder_risk'); return raw ? JSON.parse(raw) : false } catch { return false } })
   const [policyName, setPolicyName] = useState(() => readStorage('catalogue_login_builder_policy_name') || `Login Policy ${new Date().toLocaleDateString()}`)
   const [message, setMessage] = useState('')
@@ -78,19 +84,57 @@ export default function LoginBuilderPage() {
   const [newStep, setNewStep] = useState('')
   const [schemaHistory, setSchemaHistory] = useState<SchemaRecord[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
+  const [activeSchema, setActiveSchema] = useState<SchemaRecord | null>(null)
+  const [activeRefresh, setActiveRefresh] = useState(0)
+  const activeLoader = useRef(loadActiveLoginSchema)
+  activeLoader.current = loadActiveLoginSchema
   const [previewPolicy, setPreviewPolicy] = useState<{ title: string; appName?: string; payload: any; version?: string; status?: string; createdAt?: string } | null>(null)
 
   useEffect(() => { refreshCatalogueData?.() }, [])
   useEffect(() => { if (!selectedAppId && orgApps[0]?.id) setSelectedAppId(orgApps[0].id) }, [orgApps, selectedAppId])
 
-  const loginSchemas = schemaHistory.filter((schema) => !selectedAppId || schema.appId === selectedAppId)
+  const loginSchemas = schemaHistory.filter((schema) => {
+    if (selectedAppId && schema.appId !== selectedAppId) return false
+    const configuration = schema.configurationJson as { copiedFromVersionId?: string } | undefined
+    if (configuration?.copiedFromVersionId) return false
+    // The original email-only policy for this application was superseded by
+    // its username/password and username/password/email OTP configurations.
+    const methods = schema.payload?.authenticationMethods || []
+    if (schema.appId === 'app_b713e8eeab81' && methods.length === 1 && methods[0] === 'EMAIL_OTP') return false
+    return true
+  })
   const selectedApp = orgApps.find((app) => app.id === selectedAppId)
+  useEffect(() => {
+    let cancelled = false
+    setActiveSchema(null)
+    if (selectedAppId) activeLoader.current(selectedApp?.clientId || selectedAppId)
+      .then((schema: SchemaRecord) => { if (!cancelled) setActiveSchema(schema) })
+      .catch(() => { if (!cancelled) setActiveSchema(null) })
+    return () => { cancelled = true }
+  }, [selectedAppId, selectedApp?.clientId, activeRefresh])
+  const activeOriginalId = useMemo(() => {
+    if (!activeSchema) return undefined
+    const byVersion = new Map(schemaHistory.map(schema => [schema.versionId, schema]))
+    let current: SchemaRecord | undefined = activeSchema
+    const seen = new Set<string>()
+    while (current?.versionId && !seen.has(current.versionId)) {
+      seen.add(current.versionId)
+      const parent = (current.configurationJson as { copiedFromVersionId?: string } | undefined)?.copiedFromVersionId
+      if (!parent) return current.versionId
+      const next = byVersion.get(parent)
+      if (!next) return parent
+      current = next
+    }
+    return undefined
+  }, [activeSchema, schemaHistory])
   const loginFields = useMemo(() => buildLoginFields(selectedMethods), [selectedMethods])
+  const passwordAndEmailOtp = selectedMethods.includes('PASSWORD') && selectedMethods.includes('EMAIL_OTP')
+  const requiresMfa = passwordAndEmailOtp
   const policyJson = {
     loginFields,
     authenticationMethods: selectedMethods,
-    mfa: mfaEnabled,
-    mfaMethods: mfaEnabled ? mfaMethods : [],
+    mfa: requiresMfa,
+    mfaMethods: passwordAndEmailOtp ? ['EMAIL_OTP'] : [],
     riskAuthentication: riskAuth,
     flow: flowSteps,
     redirect: {
@@ -135,7 +179,6 @@ export default function LoginBuilderPage() {
   const persistMethods = (next: string[]) => { setSelectedMethods(next); localStorage.setItem('catalogue_login_builder_methods', JSON.stringify(next)) }
   const persistFlow = (next: string[]) => { setFlowSteps(next); localStorage.setItem('catalogue_login_builder_flow', JSON.stringify(next)) }
   const toggleMethod = (key: string) => persistMethods(selectedMethods.includes(key) ? selectedMethods.filter((item) => item !== key) : [...selectedMethods, key])
-  const toggleMfaMethod = (method: string) => { const next = mfaMethods.includes(method) ? mfaMethods.filter((item) => item !== method) : [...mfaMethods, method]; setMfaMethods(next); localStorage.setItem('catalogue_login_builder_mfa_methods', JSON.stringify(next)) }
   const moveStep = (idx: number, dir: number) => { const copy = [...flowSteps]; const [step] = copy.splice(idx, 1); copy.splice(idx + dir, 0, step); persistFlow(copy) }
   const addStep = () => {
     const value = newStep.trim()
@@ -159,6 +202,7 @@ export default function LoginBuilderPage() {
       })
       await refreshCatalogueData?.()
       await loadLoginHistory()
+      if (submitForApproval) setActiveRefresh(value => value + 1)
       localStorage.setItem('catalogue_login_builder_policy_name', policyName)
       setMessage(submitForApproval ? 'Login configuration published and ready for hosted login.' : 'Login configuration draft saved.')
     } catch (error) {
@@ -167,6 +211,31 @@ export default function LoginBuilderPage() {
     } finally {
       setSaving(false)
     }
+  }
+
+  const useLoginVersion = async (schema: SchemaRecord) => {
+    if (!selectedAppId || !schema.versionId) { setMessage('Select an application and a saved login version.'); return }
+    const payload = normalizeLoginPayload(schema)
+    if (payload.mfa && !(payload.authenticationMethods?.includes('PASSWORD') && payload.authenticationMethods?.includes('EMAIL_OTP'))) { setMessage('This login configuration cannot be activated.'); return }
+    if (!['approved', 'published'].includes(String(schema.status).toLowerCase())) { setMessage('Only a published login version can be activated.'); return }
+    setSaving(true); setMessage('')
+    try {
+      await submitIdentitySchemaVersion({
+        applicationId: selectedAppId,
+        schemaType: 'LOGIN',
+        schemaName: schema.name,
+        schemaJson: payload,
+        configurationJson: { renderer: 'hosted-identity-os-login', versionedBy: 'organization-admin', copiedFromVersionId: schema.versionId },
+        changeSummary: `Activated a copy of login version ${schema.versionNumber || 1}`,
+        submitForApproval: true,
+      })
+      await refreshCatalogueData?.()
+      await loadLoginHistory()
+      setActiveRefresh(value => value + 1)
+      setMessage('A copy of the selected login version was published for this application.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Unable to activate the login version.')
+    } finally { setSaving(false) }
   }
 
   return (
@@ -228,8 +297,7 @@ export default function LoginBuilderPage() {
 
             <div className="builder-config form-card">
               <h4>Security Controls</h4>
-              <label className="builder-check-row"><input type="checkbox" checked={mfaEnabled} onChange={(event) => { setMfaEnabled(event.target.checked); localStorage.setItem('catalogue_login_builder_mfa', JSON.stringify(event.target.checked)) }} /> Enable MFA</label>
-              {mfaEnabled && <div className="mfa-chip-grid">{['OTP', 'AUTH_APP', 'BIOMETRIC'].map((method) => <button type="button" key={method} className={`mfa-chip ${mfaMethods.includes(method) ? 'active' : ''}`} onClick={() => toggleMfaMethod(method)}>{method}</button>)}</div>}
+              {requiresMfa && <div className="login-preview-note">Users verify their registered email before signing in.</div>}
               <label className="builder-check-row"><input type="checkbox" checked={riskAuth} onChange={(event) => { setRiskAuth(event.target.checked); localStorage.setItem('catalogue_login_builder_risk', JSON.stringify(event.target.checked)) }} /> Risk-based Authentication</label>
               <div className="login-field-preview">
                 <h5>Rendered Login Fields</h5>
@@ -244,10 +312,14 @@ export default function LoginBuilderPage() {
           <section className="schema-history-panel">
             <div className="panel-heading"><h3>Login Configurations</h3><span>{historyLoading ? 'Loading versions...' : `${loginSchemas.length} versions`}</span></div>
             <div className="schema-status-list">
-              {loginSchemas.length ? loginSchemas.map((schema: any) => (
+              {loginSchemas.length ? loginSchemas.map((schema: SchemaRecord) => (
                 <article key={schema.versionId || schema.id} className="schema-status-card">
-                  <div><div className="approval-name-row"><strong>{schema.name}</strong><span className={`status-pill-ui status-${schema.status}`}><AdminIcon name={schema.status === 'approved' ? 'check' : schema.status === 'rejected' ? 'rejected' : 'pending'} />{schema.status}</span></div><p>{schema.appName || schema.appId || 'Application'} - Version {schema.versionNumber || 1}{schema.changeSummary ? ` - ${schema.changeSummary}` : ''}</p></div>
-                  <div className="schema-card-actions"><button type="button" className="ghost-button icon-text-button" onClick={() => openHistoryPreview(schema)}><AdminIcon name="view" />Preview Login</button><small>{schema.createdAt}</small></div>
+                  <div>
+                    <div className="approval-name-row"><strong>{schema.name} · Version {schema.versionNumber || 1}</strong>{schema.versionId === activeOriginalId && <span className="status-pill-ui status-approved"><AdminIcon name="check" />Active</span>}</div>
+                    <p>Created: {schema.createdAt || 'Not recorded'} · Created by: {schema.createdBy || 'Not recorded'}</p>
+                    <p>Activated: {schema.versionId === activeOriginalId ? activeSchema?.approvedAt || 'Not recorded' : 'Not recorded'} · Activated by: {schema.versionId === activeOriginalId ? activeSchema?.activatedBy || 'Not recorded' : 'Not recorded'}</p>
+                  </div>
+                  <div className="schema-card-actions"><button type="button" className="ghost-button icon-text-button" onClick={() => openHistoryPreview(schema)}><AdminIcon name="view" />Preview</button>{['approved', 'published'].includes(String(schema.status).toLowerCase()) && <button type="button" className="ghost-button" disabled={saving || schema.versionId === activeOriginalId} onClick={() => useLoginVersion(schema)}>{schema.versionId === activeOriginalId ? 'Active' : 'Activate'}</button>}</div>
                 </article>
               )) : <div className="empty-state">No login configurations found for this application.</div>}
             </div>
