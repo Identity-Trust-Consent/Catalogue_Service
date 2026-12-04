@@ -15,6 +15,7 @@ import { trustRequest, type TrustScore } from '../../../trust/api'
 import { consentRequest } from '../../../consent/api'
 
 interface IdentityUserRow { id: string; applicationId: string; applicationName?: string; subjectId?: string; username: string; email?: string; mobileNumber?: string; firstName?: string; lastName?: string }
+interface AuditLogRecord { id: string; organization_id?: string; actor_user_id?: string; action?: string; endpoint?: string; status?: string; occurred_at?: string; created_at?: string }
 
 const displayUserName = (user: IdentityUserRow) => [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.username || user.email || user.id
 const scoreKey = (user: IdentityUserRow) => `${user.applicationId}:${user.subjectId || user.id}`
@@ -22,6 +23,14 @@ const trustClass = (level?: string) => ({ high: 'high', medium: 'medium', low: '
 const decisionLabel = (decision?: string) => ({ ALLOW: 'Access allowed', DENY: 'Access denied', INCOMPLETE: 'Evidence pending', STEP_UP_AUTHENTICATION: 'Verification required' }[decision || ''] || decision?.replaceAll('_', ' ') || 'Not evaluated')
 const countByStatus = (items: Array<{ status: string }>) => ({ pending: items.filter(item => item.status === 'pending').length, approved: items.filter(item => item.status === 'approved').length, rejected: items.filter(item => item.status === 'rejected').length, draft: items.filter(item => item.status === 'draft').length })
 const percent = (value: number, total: number) => total ? Math.max(8, Math.round((value / total) * 100)) : 8
+const formatAuditLabel = (value?: string) => value ? value.toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase()) : 'Unknown'
+const auditStatus = (value?: string) => ['success'].includes((value || '').toLowerCase()) ? 'success' : ['failed', 'failure', 'error'].includes((value || '').toLowerCase()) ? 'failed' : 'neutral'
+const formatAuditTime = (record: AuditLogRecord) => {
+  const value = record.created_at || record.occurred_at
+  if (!value) return 'No timestamp'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }).format(date)
+}
 
 const hasHostedAdminSession = () => {
   try {
@@ -31,7 +40,7 @@ const hasHostedAdminSession = () => {
 }
 
 export default function OrganizationDashboardPage() {
-  const { applications, auditLogs, schemas, currentOrg, orgLoginId, refreshCatalogueData } = useCatalogue()
+  const { applications, schemas, currentOrg, orgLoginId, refreshCatalogueData } = useCatalogue()
   const router = useRouter()
   const [users, setUsers] = useState<IdentityUserRow[]>([])
   const [scores, setScores] = useState<Record<string, TrustScore>>({})
@@ -40,6 +49,7 @@ export default function OrganizationDashboardPage() {
   const [error, setError] = useState('')
   const [consentTotals, setConsentTotals] = useState({ total: 0, accepted: 0 })
   const [trustSummary, setTrustSummary] = useState({ totalUsers: 0, average: 0, attention: 0, evaluated: 0 })
+  const [recentAuditLogs, setRecentAuditLogs] = useState<AuditLogRecord[]>([])
   const orgId = currentOrg?.id || orgLoginId
   const appNameById = useMemo(() => Object.fromEntries(applications.map((app: any) => [app.id, app.name])), [applications])
   const hostedAdminClientId = readStorage('identity_os_hosted_admin_client_id')
@@ -50,13 +60,22 @@ export default function OrganizationDashboardPage() {
   const schemaCounts = countByStatus(scopedSchemas)
   const publishedRegistration = registrationSchemas.filter(schema => schema.status === 'approved').length
   const publishedLogin = loginSchemas.filter(schema => schema.status === 'approved').length
-  const recentItems = [...scopedSchemas.map(schema => ({ id: schema.versionId || schema.id, label: schema.name, detail: `${schema.type === 'login' ? 'Login' : 'Registration'} configuration ${schema.status}`, time: schema.createdAt || schema.approvedAt || schema.rejectedAt || '', icon: schema.type === 'login' ? 'auth' : 'schema' })), ...auditLogs.slice(0, 4).map(log => ({ id: log.id, label: log.action, detail: log.details, time: log.timestamp, icon: 'audit' }))].slice(0, 6)
 
   useEffect(() => {
     const isAdmin = keycloak.hasRealmRole('ORGANISATION_ADMIN') || keycloak.hasRealmRole('APPLICATION_SUPER_ADMIN')
     if ((!keycloak.authenticated || !isAdmin) && !hasHostedAdminSession()) router.replace('/organization')
   }, [router])
   useEffect(() => { refreshCatalogueData?.() }, [])
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/catalogue/audits/records?limit=250', { cache: 'no-store' }).then(async response => {
+      if (!response.ok) throw new Error('Unable to load audit logs.')
+      return response.json() as Promise<AuditLogRecord[]>
+    }).then(records => {
+      if (!cancelled) setRecentAuditLogs((orgId ? records.filter(record => !record.organization_id || record.organization_id === orgId) : records).slice(0, 5))
+    }).catch(() => { if (!cancelled) setRecentAuditLogs([]) })
+    return () => { cancelled = true }
+  }, [orgId])
   useEffect(() => {
     let cancelled = false
     const request = (acceptedOnly = false) => {
@@ -108,7 +127,7 @@ export default function OrganizationDashboardPage() {
       <section className="org-console-content">
         <section className="dashboard-section identity-dashboard-section"><div className="dashboard-section-heading"><h2>Identity</h2></div><section className="org-widget-grid dashboard-primary-widgets"><article className="org-widget-card purple"><span><AdminIcon name="schema" /></span><strong>{registrationSchemas.length}</strong><label>Registration Pages</label><small>{publishedRegistration} published</small></article><article className="org-widget-card orange"><span><AdminIcon name="auth" /></span><strong>{loginSchemas.length}</strong><label>Login Pages</label><small>{publishedLogin} published</small></article><article className="org-widget-card blue"><span><AdminIcon name="identity" /></span><strong>{schemaCounts.approved}</strong><label>Published Versions</label><small>{schemaCounts.draft} draft, {schemaCounts.rejected} rejected</small></article></section><article className="org-chart-panel configuration-status-card"><div className="panel-heading"><h3>Configuration Status</h3><span>{scopedSchemas.length} total</span></div><div className="status-bar-chart">{[['Published', schemaCounts.approved, 'approved'], ['Draft', schemaCounts.draft, 'pending'], ['Pending', schemaCounts.pending, 'pending'], ['Rejected', schemaCounts.rejected, 'rejected']].map(([label, value, status]) => <div key={label} className="status-bar-row"><span>{label}</span><div><i className={`bar-${status}`} style={{ width: `${percent(Number(value), scopedSchemas.length)}%` }} /></div><strong>{value}</strong></div>)}</div></article>
         </section>
-        <section className="dashboard-section trust-dashboard-section"><div className="dashboard-section-heading"><h2>Trust Intelligence</h2></div><div className="trust-dashboard-kpis"><article className="dashboard-kpi-card blue"><span>Total Registered Users</span><strong>{trustSummary.totalUsers}</strong><small>{trustSummary.evaluated} evaluated users</small></article><article className="dashboard-kpi-card green"><span>Average Trust</span><strong>{trustSummary.evaluated ? trustSummary.average : '-'}</strong><small>evaluated organization users</small></article><article className="dashboard-kpi-card orange"><span>Attention Required</span><strong>{trustSummary.attention}</strong><small>review or pending evidence</small></article></div><section className="dashboard-trust-panel" aria-labelledby="registered-users-trust-title">
+        <section className="dashboard-section trust-dashboard-section"><div className="dashboard-section-heading"><h2>Trust Intelligence</h2></div><div className="trust-dashboard-kpis"><article className="dashboard-kpi-card blue"><span className="dashboard-kpi-icon"><AdminIcon name="identity" /></span><span>Total Registered Users</span><strong>{trustSummary.totalUsers}</strong><small>{trustSummary.evaluated} evaluated users</small></article><article className="dashboard-kpi-card green"><span className="dashboard-kpi-icon"><AdminIcon name="check" /></span><span>Average Trust</span><strong>{trustSummary.evaluated ? trustSummary.average : '-'}</strong><small>evaluated organization users</small></article><article className="dashboard-kpi-card orange"><span className="dashboard-kpi-icon"><AdminIcon name="auth" /></span><span>Attention Required</span><strong>{trustSummary.attention}</strong><small>review or pending evidence</small></article></div><section className="dashboard-trust-panel" aria-labelledby="registered-users-trust-title">
         <div className="panel-heading"><div><div className="eyebrow">Trust intelligence</div><h2 id="registered-users-trust-title">Registered Users – Trust Score</h2></div><span>{loading ? 'Loading users...' : `Top ${users.length} registered users`}</span></div>
         {error && <div className="empty-state">{error}</div>}
         {!error && !loading && !users.length && <div className="empty-state">No registered users found.</div>}
@@ -120,8 +139,8 @@ export default function OrganizationDashboardPage() {
           </tr>{expanded && <tr className="dashboard-trust-details"><td colSpan={5}>{!score ? <div className="trust-user-message is-info"><Info size={17} aria-hidden="true" /><p>No saved trust evaluation exists for this user yet.</p></div> : <div className="dashboard-trust-detail-content"><div className="dashboard-trust-detail-head"><div><h3>{displayUserName(user)} — trust score details</h3><p>{score.complete ? 'Evaluation complete' : 'Partial evidence is available'} · {decisionLabel(score.decision)}</p></div><strong className={`trust-total ${trustClass(score.trustLevel)}`}>{Math.round(score.finalScore)}<small> / 100</small></strong></div><TrustBreakdown score={score} /></div>}</td></tr>}</Fragment>
         })}</tbody></table></div>}
         <Link className="dashboard-see-more" href="/organization/users">See more</Link></section></section>
-        <section className="dashboard-section consent-dashboard-section"><div className="dashboard-section-heading"><h2>Consent Details</h2></div><div className="consent-dashboard-metrics"><article className="dashboard-kpi-card blue"><span>Total Notices</span><strong>{consentTotals.total}</strong><small>completed notices</small></article><article className="dashboard-kpi-card green"><span>Accepted Notices</span><strong>{consentTotals.accepted}</strong><small>accepted consent status</small></article></div></section>
-        <section className="dashboard-section recent-dashboard-section"><div className="dashboard-section-heading"><h2>Recent Activity</h2><span>Live data</span></div><article className="org-chart-panel"><ul className="org-activity-feed">{recentItems.length ? recentItems.map(item => <li key={item.id}><span><AdminIcon name={item.icon} /></span><div><strong>{item.label}</strong><small>{item.detail}{item.time ? ` - ${item.time}` : ''}</small></div></li>) : <li><span><AdminIcon name="pending" /></span><div><strong>No activity yet</strong><small>Register an application or submit a schema to start.</small></div></li>}</ul></article></section>
+        <section className="dashboard-section consent-dashboard-section"><div className="dashboard-section-heading"><h2>Consent Details</h2></div><div className="consent-dashboard-metrics"><article className="dashboard-kpi-card blue"><span className="dashboard-kpi-icon"><AdminIcon name="audit" /></span><span>Total Notices</span><strong>{consentTotals.total}</strong><small>all notices</small></article><article className="dashboard-kpi-card green"><span className="dashboard-kpi-icon"><AdminIcon name="check" /></span><span>Accepted Notices</span><strong>{consentTotals.accepted}</strong><small>completed and accepted</small></article></div></section>
+        <section className="dashboard-section recent-dashboard-section"><div className="dashboard-section-heading"><h2>Recent Activity</h2><span>Latest 5 audit logs</span></div><article className="org-chart-panel"><div className="audit-event-list dashboard-audit-list">{recentAuditLogs.length ? recentAuditLogs.map(record => { const status = auditStatus(record.status); return <div key={record.id} className="audit-event-row"><span className={`audit-status-dot ${status}`} /><span className="audit-event-copy"><strong>{formatAuditLabel(record.action)}</strong><small>{record.actor_user_id || '-'} - {record.endpoint || '-'}</small></span><span className={`audit-status-pill ${status}`}>{formatAuditLabel(record.status)}</span><time>{formatAuditTime(record)}</time></div> }) : <div className="empty-state">No audit logs yet.</div>}</div></article></section>
       </section>
     </main>
   </div>
