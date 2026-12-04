@@ -14,7 +14,7 @@ export default function HomePage() {
 
   return <div className="workspace-welcome">
     <header className="workspace-welcome__header">
-      <div className="workspace-wordmark"><span><ShieldCheck size={22} strokeWidth={1.8} /></span><div><strong>Identity OS</strong><small>Identity &amp; consent workspace</small></div></div>
+      <div className="workspace-wordmark"><span><ShieldCheck size={22} strokeWidth={1.8} /></span><div><strong>ASTITVA</strong><small>Identity &amp; consent workspace</small></div></div>
       <button type="button" className="secondary-button" onClick={() => setView('organization')}>Sign in <ArrowUpRight size={16} /></button>
     </header>
     <section className="workspace-welcome__hero" aria-labelledby="welcome-title">
@@ -37,6 +37,6 @@ export default function HomePage() {
     <section className="workspace-capabilities" aria-label="Workspace capabilities">
       {capabilities.map(({ icon: Icon, title, detail }) => <article key={title}><Icon size={21} strokeWidth={1.6} /><h2>{title}</h2><p>{detail}</p></article>)}
     </section>
-    <footer className="workspace-welcome__footer"><span>Identity OS</span><span>Organization &middot; Identity &middot; Consent</span></footer>
+    <footer className="workspace-welcome__footer"><span>ASTITVA</span><span>Organization &middot; Identity &middot; Consent</span></footer>
   </div>
 }

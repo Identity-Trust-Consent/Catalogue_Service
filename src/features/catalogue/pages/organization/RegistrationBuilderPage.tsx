@@ -204,7 +204,7 @@ export default function RegistrationBuilderPage() {
 
   return (
     <div className="org-dashboard-shell org-console-shell">
-      <OrgSidebar activeItem="Registration Builder" />
+      <OrgSidebar activeItem="Dynamic Registration Configuration" />
       <main className="org-main org-console-main">
         <OrgTopbar heading="Registration Page Schema" action={<button type="button" className="secondary-button" onClick={() => setView('organization-dashboard')}>Back to Dashboard</button>} />
         <section className="org-console-content builder-console-content">

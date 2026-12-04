@@ -9,7 +9,7 @@ export default function PlatformPendingPage() {
   const { addAudit, applications, approveApplication, approveOrganization, approveSchema, pendingOrganizations, refreshCatalogueData, rejectOrganization, rejectSchema, schemas, setOrgApprovalModal } = useCatalogue()
   useEffect(() => { refreshCatalogueData?.() }, [])
   return (
-    <PlatformLayout title="Identity OS - Pending Center" heading="Pending Items">
+    <PlatformLayout title="ASTITVA - Pending Center" heading="Pending Items">
       <div className="panel-copy"><p>Centralized view of all pending organizations, applications, and policies/schemas.</p></div>
       <h4>Pending Organizations</h4>
       <div className="approval-list">{pendingOrganizations.map((org) => <div key={org.id} className="approval-card"><div><div className="approval-name-row"><div className="approval-name">{org.name}</div><span className="status-pill-ui status-pending"><AdminIcon name="pending" />Pending</span></div><div className="approval-meta">{org.type} - {org.country} - {org.id}</div></div><div className="approval-actions"><button className="ghost-button icon-text-button" onClick={() => setOrgApprovalModal({ type: 'org', item: org })}><AdminIcon name="view" />View</button><button className="primary-button icon-text-button" onClick={() => { approveOrganization(org); addAudit('Approve Organization', `Approved ${org.name}`) }}><AdminIcon name="check" />Approve</button><button className="secondary-button danger-button icon-text-button" onClick={() => { rejectOrganization(org); addAudit('Reject Organization', `Rejected ${org.name}`) }}><AdminIcon name="rejected" />Reject</button></div></div>)}</div>

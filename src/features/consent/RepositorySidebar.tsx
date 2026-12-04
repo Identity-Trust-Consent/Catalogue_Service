@@ -10,10 +10,13 @@ export default function RepositorySidebar() {
   const pathname = usePathname()
   const [visible, setVisible] = useState(false)
   useEffect(() => {
-    const refresh = () => setVisible(consentAccess(currentConsentToken()).read)
-    refresh(); window.addEventListener('focus', refresh); window.addEventListener('storage', refresh)
-    const timer = window.setInterval(refresh, 30000)
-    return () => { clearInterval(timer); window.removeEventListener('focus', refresh); window.removeEventListener('storage', refresh) }
+    // Navigation should not disappear when the short-lived access token expires.
+    // Requests and consent pages still perform their own authorization checks.
+    const showWhenAuthorized = () => {
+      if (consentAccess(currentConsentToken()).read) setVisible(true)
+    }
+    showWhenAuthorized(); window.addEventListener('focus', showWhenAuthorized); window.addEventListener('storage', showWhenAuthorized)
+    return () => { window.removeEventListener('focus', showWhenAuthorized); window.removeEventListener('storage', showWhenAuthorized) }
   }, [])
   if (!visible) return null
   return <details className="repository-sidebar" open={pathname.startsWith('/organization/consent/') || undefined}>

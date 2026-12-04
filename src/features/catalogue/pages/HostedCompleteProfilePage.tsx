@@ -117,7 +117,7 @@ const fetchHostedJson = async (path: string) => {
       lastError = error
     }
   }
-  throw lastError instanceof Error ? lastError : new Error('Identity OS request failed.')
+  throw lastError instanceof Error ? lastError : new Error('ASTITVA request failed.')
 }
 
 const postHostedJson = async (path: string, body: Record<string, unknown>) => {
@@ -136,7 +136,7 @@ const postHostedJson = async (path: string, body: Record<string, unknown>) => {
       lastError = error
     }
   }
-  throw lastError instanceof Error ? lastError : new Error('Identity OS request failed.')
+  throw lastError instanceof Error ? lastError : new Error('ASTITVA request failed.')
 }
 
 export default function HostedCompleteProfilePage({ initialClientId = '', initialUsername = '', initialReturnUrl = '' }: HostedCompleteProfilePageProps) {
@@ -334,14 +334,14 @@ export default function HostedCompleteProfilePage({ initialClientId = '', initia
   }
 
   if (loading) {
-    return <div className="hosted-identity-shell"><section className="hosted-card"><p>Loading your Identity OS profile...</p></section></div>
+    return <div className="hosted-identity-shell"><section className="hosted-card"><p>Loading your ASTITVA profile...</p></section></div>
   }
 
   return (
     <div className="hosted-identity-shell">
       <section className="hosted-card complete-profile-card">
         <div className="hosted-header">
-          <span className="hosted-brand"><AdminIcon name="shield" />Identity OS</span>
+          <span className="hosted-brand"><AdminIcon name="shield" />ASTITVA</span>
           <span className="status-pill-ui status-approved">Profile</span>
         </div>
         <div className="hosted-app-summary">

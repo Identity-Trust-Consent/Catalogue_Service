@@ -240,7 +240,7 @@ export default function LoginBuilderPage() {
 
   return (
     <div className="org-dashboard-shell org-console-shell">
-      <OrgSidebar activeItem="Login Configuration" />
+      <OrgSidebar activeItem="Dynamic Login Configuration" />
       <main className="org-main org-console-main">
         <OrgTopbar heading="Login Page Schema" action={<button type="button" className="secondary-button" onClick={() => setView('organization-dashboard')}>Back to Dashboard</button>} />
         <section className="org-console-content builder-console-content">
@@ -248,7 +248,7 @@ export default function LoginBuilderPage() {
             <div>
               <span className="eyebrow">Hosted login configuration</span>
               <h2>Login Configuration Builder</h2>
-              <p>Define how Identity OS authenticates users before redirecting back to the third-party application with an access token.</p>
+              <p>Define how ASTITVA authenticates users before redirecting back to the third-party application with an access token.</p>
               <span className="status-pill-ui status-approved builder-approval-pill"><AdminIcon name="check" />Self-hosted publishing</span>
             </div>
             <div className="schema-builder-actions">

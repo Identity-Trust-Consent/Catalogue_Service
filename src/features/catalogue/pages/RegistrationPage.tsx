@@ -58,14 +58,14 @@ export default function RegistrationPage() {
   const { nextStep, previousStep, registrationError, registrationSteps, registrationSubmitting, setView, step, submitRegistration } = useCatalogue()
   return (
     <section className="panel-page registration-shell">
-      <PageHeader title="Identity OS - Organization Registration" onBack={() => setView('home')} />
+      <PageHeader title="ASTITVA - Organization Registration" onBack={() => setView('home')} />
       <div className="registration-layout">
         <aside className="registration-aside">
           <span className="registration-mark role-icon role-icon-blue">
             <Building2 size={28} strokeWidth={2} />
           </span>
           <h1>Organization Registration</h1>
-          <p>Submit verified organization, representative, and address information for Identity OS onboarding.</p>
+          <p>Submit verified organization, representative, and address information for ASTITVA onboarding.</p>
           <div className="registration-steps-list">{registrationSteps.map((item, index) => <div key={item} className={`registration-step-item ${index === step ? 'active' : ''}`}><span>{index + 1}</span><strong>{item}</strong></div>)}</div>
         </aside>
         <div className="registration-main">

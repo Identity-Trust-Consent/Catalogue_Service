@@ -8,7 +8,7 @@ export default function OrganizationLoginPage() {
   const { handleOrgLoginSubmit, orgLoginChannel, orgLoginError, orgLoginId, orgLoginMaskedEmail, orgLoginStage, orgOtp, setOrgLoginChannel, setOrgLoginId, setOrgOtp, setView } = useCatalogue()
   return (
     <section className="panel-page org-login-shell">
-      <PageHeader title="Identity OS" onBack={() => setView('home')} />
+      <PageHeader title="ASTITVA" onBack={() => setView('home')} />
       <div className="org-login-layout">
         <aside className="org-login-visual">
           <span className="login-shield role-icon role-icon-white">

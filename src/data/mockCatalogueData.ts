@@ -59,10 +59,10 @@ export const approvedOrgIds = ['org_7k3m9p2x', 'org_b8c5d1k9', 'org_f9e2h4q7']
 
 export const orgAdminMenu = [
   'Dashboard',
-  'Registration Builder',
-  'Login Configuration',
+  'Dynamic Registration Configuration',
+  'Dynamic Login Configuration',
   'Consent Management',
-  'All Users Details',
+  'User Intelligence',
   'Trust Configuration',
   'Audit Logs',
   'Setting',
