@@ -1,36 +1,34 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { postHostedIdentity } from '../src/features/catalogue/pages/hosted-identity-request.ts'
 
-test('registration sends one POST and returns success', async (t) => {
+import { hostedPost } from '../src/features/catalogue/pages/hosted-identity-request.mjs'
+const urls = ['http://gateway', 'http://onboarding']
+const path = '/api/v1/onboarding/identity/register'
+const body = { clientId: 'app_test' }
+
+test('a server error is reported without posting the registration a second time', async () => {
   const calls = []
-  t.mock.method(globalThis, 'fetch', async (...args) => {
-    calls.push(args)
-    return Response.json({ success: true })
-  })
-  assert.deepEqual(await postHostedIdentity('http://onboarding', '/register', { clientId: 'app' }), { success: true })
+  const fetcher = async url => { calls.push(url); return new Response(JSON.stringify({ message: 'Database unavailable' }), { status: 500 }) }
+  await assert.rejects(hostedPost(urls, path, body, urls[0], fetcher), /Database unavailable/)
   assert.equal(calls.length, 1)
-  assert.equal(calls[0][0], 'http://onboarding/register')
-  assert.equal(calls[0][1].method, 'POST')
-  assert.deepEqual(JSON.parse(calls[0][1].body), { clientId: 'app' })
 })
 
-test('server errors preserve the original failure without replaying registration', async (t) => {
-  let calls = 0
-  t.mock.method(globalThis, 'fetch', async () => {
-    calls++
-    return Response.json({ detail: 'Original registration failure' }, { status: 502 })
-  })
-  await assert.rejects(postHostedIdentity('http://onboarding', '/register', {}), /Original registration failure/)
-  assert.equal(calls, 1)
+test('a lost registration response is not retried and the result is reported as unknown', async () => {
+  const calls = []
+  const fetcher = async url => { calls.push(url); throw new TypeError('Network error') }
+  await assert.rejects(hostedPost(urls, path, body, urls[0], fetcher), /account may have been created/)
+  assert.equal(calls.length, 1)
 })
 
-test('a lost response never causes a second POST after the user may have been saved', async (t) => {
-  let calls = 0
-  t.mock.method(globalThis, 'fetch', async () => {
-    calls++
-    throw new TypeError('Failed to fetch')
-  })
-  await assert.rejects(postHostedIdentity('http://onboarding', '/register', {}), /Failed to fetch/)
-  assert.equal(calls, 1)
+test('a successful registration returns the successful result', async () => {
+  const fetcher = async () => new Response(JSON.stringify({ success: true }), { status: 200 })
+  const result = await hostedPost(urls, path, body, urls[0], fetcher)
+  assert.equal(result.success, true)
+  assert.equal(result.requestBaseUrl, urls[0])
+})
+
+test('an actual duplicate response is preserved', async () => {
+  const fetcher = async () => new Response(JSON.stringify({ message: 'Username is already registered.' }), { status: 409 })
+  await assert.rejects(hostedPost(urls, path, body, urls[0], fetcher), /Username is already registered/)
+
 })

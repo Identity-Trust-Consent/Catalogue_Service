@@ -6246,6 +6246,13 @@ textarea {
 .hosted-split-shell .hosted-header { border:0; padding:0; margin-bottom:30px; }
 .hosted-split-shell .hosted-form { grid-template-columns:minmax(0,1fr); gap:20px; }
 .hosted-split-shell .hosted-submit { width:100%; }
+.hosted-split-shell .hosted-step-actions { display:flex; gap:12px; width:100%; }
+.hosted-split-shell .hosted-registration-step { color:#526b91; font-size:13px; font-weight:600; margin:0 0 18px; }
+.hosted-split-shell .hosted-step-actions .secondary-button { flex:0 0 auto; min-width:110px; }
+.hosted-split-shell .hosted-step-actions .hosted-submit { flex:1; min-width:0; }
+.hosted-split-shell .hosted-guardian-fields { min-width:0; margin:0; padding:18px; border:1px solid #c7d3e5; border-radius:12px; }
+.hosted-split-shell .hosted-guardian-fields legend { padding:0 6px; color:#17233b; font-weight:700; }
+.hosted-split-shell .hosted-guardian-fields .hosted-field + .hosted-field { margin-top:16px; }
 .hosted-split-shell .hosted-auth-switch { padding-top:0; border:0; margin-top:24px; }
 .hosted-auth-art { position:absolute; z-index:1; top:0; left:0; width:50%; height:100%; min-height:100dvh; overflow:hidden; padding:clamp(72px,16vh,160px) clamp(32px,5vw,96px); color:white; background:linear-gradient(120deg,rgba(18,25,38,.86),rgba(26,58,95,.78)),url('https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1600&q=80') center/cover; transform:none; }
 .hosted-split-shell.is-login .hosted-auth-art { transform:none; }
