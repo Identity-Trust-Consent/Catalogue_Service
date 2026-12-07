@@ -6553,3 +6553,66 @@ textarea {
 .hosted-loading-copy { margin:0; color:#60718a; font-size:13px; text-align:center; }
 @keyframes hosted-loading-shimmer { from { background-position:200% 0; } to { background-position:-20% 0; } }
 @media(prefers-reduced-motion:reduce) { .hosted-loading-line,.hosted-loading-field i,.hosted-loading-button { animation:none; } }
+
+/* Registration uses the full page and reveals guardian details inline. */
+.hosted-split-shell.hosted-register-full .hosted-auth-card { width:100%; margin-left:0; padding:32px clamp(20px,5vw,80px); }
+.hosted-split-shell.hosted-register-full .hosted-auth-card > .hosted-auth-surface { width:100%; max-width:none; box-sizing:border-box; }
+.hosted-register-full .hosted-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px 32px; }
+.hosted-register-full .hosted-form > :not(.hosted-field),
+.hosted-register-full .hosted-form > .hosted-guardian-fields { grid-column:1/-1; }
+.hosted-register-full .hosted-guardian-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px 32px; margin:0; padding:24px; border:1px solid #ccd8ee; border-radius:16px; }
+.hosted-register-full .hosted-guardian-fields legend { padding:0 8px; font-weight:700; }
+@media(max-width:700px) {
+  .hosted-register-full .hosted-form,
+  .hosted-register-full .hosted-guardian-fields { grid-template-columns:minmax(0,1fr); }
+}
+
+/* Soft blue registration theme, matching the hosted login artwork. */
+.hosted-split-shell.hosted-register-full { background:#dce6fc; }
+.hosted-split-shell.hosted-register-full .hosted-auth-card {
+  min-height:100dvh; padding:48px clamp(20px,5vw,88px); justify-content:flex-start;
+  background:radial-gradient(circle at 0% 0%,#f2f6ff 0,transparent 48%),linear-gradient(125deg,#e5edff,#c2d1f3);
+  isolation:isolate;
+}
+.hosted-register-full .hosted-auth-card::before,
+.hosted-register-full .hosted-auth-card::after {
+  content:""; position:fixed; z-index:-1; width:580px; height:580px; pointer-events:none;
+  border:1px solid #91aae64d; border-radius:50%; background:#9db5ec24;
+  box-shadow:0 0 0 64px #ffffff1f,0 0 0 128px #ffffff17;
+}
+.hosted-register-full .hosted-auth-card::before { top:-310px; right:-190px; }
+.hosted-register-full .hosted-auth-card::after { bottom:-380px; left:-250px; }
+.hosted-split-shell.hosted-register-full .hosted-auth-card > .hosted-auth-surface {
+  position:relative; max-width:1320px; margin:0 auto; padding:clamp(24px,3.5vw,52px);
+  border:1px solid #ffffffd9; border-radius:28px; background:#ffffffed;
+  box-shadow:0 24px 72px #254a9220,0 3px 12px #284c8910;
+}
+.hosted-register-full .hosted-header { padding-bottom:22px; border-bottom:1px solid #e3eaf6; }
+.hosted-register-full .hosted-app-summary { margin:28px 0 32px; }
+.hosted-register-full .hosted-app-summary h1 { font-size:32px; color:#142e60; letter-spacing:-1px; }
+.hosted-register-full .hosted-app-summary p { color:#647795; }
+.hosted-register-full .hosted-form { gap:24px 28px; }
+.hosted-register-full .hosted-form .hosted-field { min-width:0; margin:0; }
+.hosted-register-full .hosted-form label { display:block; margin-bottom:9px; color:#405778; font-size:12px; font-weight:650; letter-spacing:.04em; }
+.hosted-register-full .hosted-form label > span { display:inline; color:#ca495e; margin-left:3px; }
+.hosted-register-full .hosted-form input,
+.hosted-register-full .hosted-form select { min-height:50px; background:#fbfcff; border-color:#ccd8ed; border-radius:11px; color:#19355f; }
+.hosted-register-full .hosted-form input:focus,
+.hosted-register-full .hosted-form select:focus { background:#fff; border-color:#597deb; box-shadow:0 0 0 3px #597deb1a; }
+.hosted-register-full .hosted-verify-button { min-height:50px; padding:0 18px; border-radius:11px; background:#edf2ff; border-color:#c0cff5; color:#315ccc; }
+.hosted-register-full .hosted-form > .hosted-guardian-fields { margin-top:8px; padding:26px; gap:22px 28px; background:linear-gradient(135deg,#f2f6ff,#f8faff); border:1px solid #cbd9f5; border-radius:18px; }
+.hosted-register-full .hosted-guardian-fields legend { color:#244b92; font-size:16px; letter-spacing:-.2px; }
+.hosted-register-full .hosted-guardian-help { grid-column:1/-1; margin:0; color:#647795; font-size:13px; line-height:1.6; }
+.hosted-register-full .hosted-guardian-fields input,
+.hosted-register-full .hosted-guardian-fields select { background:#fff; }
+.hosted-register-full .hosted-step-actions { display:flex; justify-content:flex-end; padding-top:8px; }
+.hosted-register-full .hosted-submit { min-height:50px; border-radius:12px; box-shadow:0 7px 18px #4c68dd26; }
+.hosted-register-full .hosted-submit:disabled { box-shadow:none; }
+.hosted-register-full .hosted-auth-switch { text-align:center; color:#647795; }
+@media(max-width:700px) {
+  .hosted-split-shell.hosted-register-full .hosted-auth-card { padding:20px 12px; }
+  .hosted-split-shell.hosted-register-full .hosted-auth-card > .hosted-auth-surface { padding:24px 18px; border-radius:20px; }
+  .hosted-register-full .hosted-app-summary h1 { font-size:27px; }
+  .hosted-register-full .hosted-form > .hosted-guardian-fields { padding:20px 16px; }
+  .hosted-register-full .hosted-submit { width:100%; }
+}
