@@ -8,7 +8,7 @@ import OrgSidebar from '../../components/OrgSidebar'
 import OrgTopbar from '../../components/OrgTopbar'
 import { useCatalogue } from '../../context/CatalogueContext'
 import TrustBreakdown from '../../../trust/TrustBreakdown'
-import { trustRequest, TrustRequestError, type TrustScore } from '../../../trust/api'
+import { trustRequest, trustToken, TrustRequestError, type TrustScore } from '../../../trust/api'
 
 interface IdentityUserRow {
   id: string
@@ -67,7 +67,7 @@ const scoreProblem = (failure: unknown, lookup = false): ScoreProblem => {
 const USERS_PER_PAGE = 7
 
 export default function OrganizationUsersPage() {
-  const { applications, currentOrg, orgLoginId, refreshCatalogueData } = useCatalogue()
+  const { applications, currentOrg, orgLoginId } = useCatalogue()
   const [users, setUsers] = useState<IdentityUserRow[]>([])
   const [scores, setScores] = useState<Record<string, TrustScore>>({})
   const [scoreProblems, setScoreProblems] = useState<Record<string, ScoreProblem>>({})
@@ -95,10 +95,6 @@ export default function OrganizationUsersPage() {
   const appNameById = useMemo(() => Object.fromEntries(applications.map((app: any) => [app.id, app.name])), [applications])
 
   useEffect(() => {
-    refreshCatalogueData?.()
-  }, [])
-
-  useEffect(() => {
     if (!orgId) return
     let cancelled = false
 
@@ -108,7 +104,7 @@ export default function OrganizationUsersPage() {
       setScoreProblems({})
       setScores({})
       try {
-        const userResponse = await fetch(`/api/catalogue/api/v1/onboarding/organizations/${encodeURIComponent(orgId)}/identity-users`, { cache: 'no-store' })
+        const userResponse = await fetch(`/api/catalogue/api/v1/onboarding/organizations/${encodeURIComponent(orgId)}/identity-users`, { cache: 'no-store', headers: { Authorization: `Bearer ${trustToken()}` } })
         if (!userResponse.ok) throw new Error(await userResponse.text() || 'Unable to load users.')
         const nextUsers = await userResponse.json() as IdentityUserRow[]
         if (cancelled) return
@@ -153,7 +149,7 @@ export default function OrganizationUsersPage() {
     setEvaluatingUserKey(key)
     setScoreProblems(previous => { const next = { ...previous }; delete next[key]; return next })
     try {
-      await trustRequest<TrustScore>('/api/v1/trust/evaluations', {
+      const result = await trustRequest<TrustScore>('/api/v1/trust/evaluations', {
         method: 'POST',
         body: JSON.stringify({
           subjectType: 'USER', subjectId: selectedUser.subjectId, organizationId: orgId,
@@ -162,10 +158,6 @@ export default function OrganizationUsersPage() {
           sessionId: null,
         }),
       })
-      // Prefer the latest session-based result. A profile-only result is used only when the
-      // user has never completed a session-based evaluation.
-      const query = new URLSearchParams({ organizationId: orgId, applicationId: selectedUser.applicationId })
-      const result = await trustRequest<TrustScore>(`/api/v1/trust/users/${encodeURIComponent(selectedUser.subjectId)}?${query.toString()}`)
       setScores(previous => ({ ...previous, [key]: result }))
     } catch (failure) {
       setScoreProblems(previous => ({ ...previous, [key]: scoreProblem(failure) }))
@@ -174,9 +166,9 @@ export default function OrganizationUsersPage() {
 
   return (
     <div className="org-dashboard-shell org-console-shell">
-      <OrgSidebar activeItem="User Intelligence" />
+      <OrgSidebar activeItem="User Details" />
       <main className="org-main org-console-main org-users-main">
-        <OrgTopbar heading={`Users - ${currentOrg?.name || orgId || 'Organization'}`} subtitle="Trust score and identity assurance for registered users." action={<button type="button" className="secondary-button" disabled={loading || !!evaluatingUserKey} onClick={() => setRevision(value => value + 1)}><RefreshCw size={16} aria-hidden="true" />Refresh</button>} />
+        <OrgTopbar heading="User Details" subtitle="Review user account information and trust evaluations." action={<button type="button" className="secondary-button" disabled={loading || !!evaluatingUserKey} onClick={() => setRevision(value => value + 1)}><RefreshCw size={16} aria-hidden="true" />Refresh</button>} />
         <section className="org-console-content org-users-content">
           <section className="org-users-kpi-grid">
             <article className="org-widget-card blue"><span><AdminIcon name="identity" /></span><strong>{users.length}</strong><label>Registered Users</label><small>{scoredUsers.length} evaluated</small></article>
@@ -212,6 +204,7 @@ export default function OrganizationUsersPage() {
                     <button type="button" aria-label="Previous users" disabled={currentUserPage === 0} onClick={() => setUserPage((page) => Math.max(0, page - 1))}>{'<'}</button>
                     <button type="button" aria-label="Next users" disabled={currentUserPage >= totalUserPages - 1} onClick={() => setUserPage((page) => Math.min(totalUserPages - 1, page + 1))}>{'>'}</button>
                   </div>
+
                 </div>
               )}
             </article>
@@ -234,6 +227,17 @@ export default function OrganizationUsersPage() {
                     <div className="trust-score-display"><span>Trust score</span><strong className={`trust-total ${trustClass(selectedScore?.trustLevel)}`}>{selectedScore ? Math.round(selectedScore.finalScore) : '-'}<small> / 100</small></strong><span>{selectedScore ? selectedScore.complete ? 'Evaluation complete' : 'Partial evidence' : 'Awaiting evaluation'}</span></div>
                   </div>
 
+                  <section className="user-account-details" aria-label="User account details">
+                    <div className="user-account-details-heading"><h4>Account details</h4><span>Registration information</span></div>
+                    <dl>
+                      <div><dt>Username</dt><dd>{selectedUser.username || 'Not available'}</dd></div>
+                      <div><dt>Account status</dt><dd>{selectedUser.status || 'Not available'}</dd></div>
+                      <div><dt>Email</dt><dd>{selectedUser.email || 'Not provided'}</dd></div>
+                      <div><dt>Phone</dt><dd>{selectedUser.mobileNumber || 'Not provided'}</dd></div>
+                      <div><dt>Application</dt><dd>{selectedUser.applicationName || appNameById[selectedUser.applicationId] || selectedUser.applicationId || 'Not available'}</dd></div>
+                      <div><dt>Registered on</dt><dd>{selectedUser.createdAt && !Number.isNaN(Date.parse(selectedUser.createdAt)) ? new Date(selectedUser.createdAt).toLocaleString() : 'Not available'}</dd></div>
+                    </dl>
+                  </section>
                   <div className="trust-user-evaluate">
                     <div><h4>{selectedScore ? 'Refresh security evidence' : 'Calculate trust score'}</h4><p>Check the latest account, session and connected security evidence.</p></div>
                     <button type="button" className="primary-button" disabled={loading || !!evaluatingUserKey || !selectedUser.subjectId || !selectedUser.applicationId} onClick={() => void evaluateSelectedUser()}>{evaluatingUserKey === scoreKey(selectedUser) ? <LoaderCircle className="trust-evaluate-spinner" size={16} aria-hidden="true" /> : <RefreshCw size={16} aria-hidden="true" />}{evaluatingUserKey === scoreKey(selectedUser) ? 'Evaluating...' : selectedScore ? 'Re-evaluate trust' : 'Evaluate trust'}</button>

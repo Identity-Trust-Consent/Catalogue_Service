@@ -62,7 +62,7 @@ export const orgAdminMenu = [
   'Dynamic Registration Configuration',
   'Dynamic Login Configuration',
   'Consent Management',
-  'User Intelligence',
+  'User Details',
   'Trust Configuration',
   'Audit Logs',
   'Setting',

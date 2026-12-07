@@ -232,7 +232,7 @@ export default function OrganizationAuditLogsPage() {
     <div className="org-dashboard-shell org-console-shell">
       <OrgSidebar activeItem="Audit Logs" />
       <main className="org-main org-console-main org-audit-main">
-        <OrgTopbar heading={`Audit Logs - ${currentOrg?.name || orgId || 'Organization'}`} subtitle="Track identity, consent, login, and admin activity from the audit service." />
+        <OrgTopbar heading="Audit Logs" subtitle="Track identity, consent, login, and admin activity from the audit service." />
         <section className="org-console-content org-audit-content">
           <div className="repository-toolbar"><p>Notice creation and consent decisions appear here automatically.</p><button type="button" className="secondary-button" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw size={16} aria-hidden="true" />Refresh logs</button></div>
           <section className="org-users-kpi-grid">

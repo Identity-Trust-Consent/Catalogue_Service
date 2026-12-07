@@ -39,7 +39,7 @@ export default function OrganizationApplicationsPage() {
     <div className="org-dashboard-shell">
       <OrgSidebar activeItem="Applications" />
       <main className="org-main org-applications-main">
-        <OrgTopbar heading={`Applications - ${currentOrg?.name || orgId}`} subtitle="Manage applications registered by your organization." action={<button type="button" className="primary-button icon-text-button" onClick={() => setRegisterAppModal(true)}><AdminIcon name="applications" />Register Application</button>} />
+        <OrgTopbar heading="Applications" subtitle="Manage applications registered by your organization." action={<button type="button" className="primary-button icon-text-button" onClick={() => setRegisterAppModal(true)}><AdminIcon name="applications" />Register Application</button>} />
         <section className="org-app-content">
           <div className="org-app-toolbar">
             <div>

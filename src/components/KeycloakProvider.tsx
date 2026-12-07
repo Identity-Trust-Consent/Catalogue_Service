@@ -108,6 +108,29 @@ export default function KeycloakProvider({
       });
   }, [hostedIdentityRoute]);
 
+  useEffect(() => {
+    if (hostedIdentityRoute) return;
+    let lastAttempt = 0;
+    const refreshOnActivity = () => {
+      if (!keycloak.authenticated || document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastAttempt < 60000) return;
+      lastAttempt = now;
+      // Refresh credentials silently while the administrator is active; never reload the page.
+      keycloak.updateToken(90).catch(() => {
+        // Leave the page intact; the next protected request reports a session error.
+      });
+    };
+    window.addEventListener('pointerdown', refreshOnActivity, { passive: true });
+    window.addEventListener('keydown', refreshOnActivity);
+    document.addEventListener('visibilitychange', refreshOnActivity);
+    return () => {
+      window.removeEventListener('pointerdown', refreshOnActivity);
+      window.removeEventListener('keydown', refreshOnActivity);
+      document.removeEventListener('visibilitychange', refreshOnActivity);
+    };
+  }, [hostedIdentityRoute]);
+
   if (!ready) {
     return <AppLoading />;
   }

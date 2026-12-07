@@ -16,7 +16,7 @@ export default function OrgSidebar({ activeItem }: OrgSidebarProps) {
     if (item === 'Dashboard') setView('organization-dashboard')
     if (item === 'Dynamic Registration Configuration') setView('org-registration-builder')
     if (item === 'Dynamic Login Configuration') setView('org-login-builder')
-    if (item === 'User Intelligence') setView('org-users')
+    if (item === 'User Details') setView('org-users')
     if (item === 'Trust Configuration') setView('org-trust')
     if (item === 'Audit Logs') setView('org-audit-logs')
   }
@@ -24,7 +24,7 @@ export default function OrgSidebar({ activeItem }: OrgSidebarProps) {
   const iconFor = (item: string) => {
     if (item === 'Dynamic Registration Configuration') return 'schema'
     if (item === 'Dynamic Login Configuration') return 'auth'
-    if (item === 'User Intelligence') return 'identity'
+    if (item === 'User Details') return 'identity'
     if (item === 'Trust Configuration') return 'shield'
     if (item === 'Audit Logs') return 'audit'
     if (item === 'Setting') return 'security'
@@ -32,14 +32,14 @@ export default function OrgSidebar({ activeItem }: OrgSidebarProps) {
   }
 
   const identityConfigItems = ['Dynamic Registration Configuration', 'Dynamic Login Configuration']
-  const menuItems = ['Dashboard', 'Consent Management', 'User Intelligence', 'Trust Configuration', 'Audit Logs', 'Setting']
+  const menuItems = ['Dashboard', 'Consent Management', 'User Details', 'Trust Configuration', 'Audit Logs', 'Setting']
   const isIdentityConfigActive = identityConfigItems.includes(activeItem)
 
   return (
     <aside className="org-sidebar org-admin-sidebar">
       <div className="org-sidebar-brand">
         <span className="platform-brand-icon"><AdminIcon name="shield" /></span>
-        <span><strong>ASTITVA</strong><small>Admin Console</small></span>
+        <span><strong>EDP</strong><small>Powered by ASTITVA</small></span>
       </div>
       <nav aria-label="Organization navigation">
         <button type="button" aria-current={activeItem === 'Dashboard' ? 'page' : undefined} className={`menu-item ${activeItem === 'Dashboard' ? 'active' : ''}`} onClick={() => handleClick('Dashboard')}>

@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, CheckCircle2, ChevronDown, Clock3, FileCheck2, History, Info, LockKeyhole, Plus, RefreshCw, Save, Search, ShieldCheck, SlidersHorizontal, Upload } from 'lucide-react'
 import { useCatalogue } from '../catalogue/context/CatalogueContext'
 import OrgSidebar from '../catalogue/components/OrgSidebar'
 import OrgTopbar from '../catalogue/components/OrgTopbar'
 import TrustBreakdown from './TrustBreakdown'
-import { trustRequest, type TrustScore } from './api'
+import { TrustRequestError, trustRequest, type TrustScore } from './api'
 
 type Parameter = { code: string; name: string; description: string; dataSource: string; scoringRule: string; mandatory: boolean; freshnessSeconds: number; defaultWeight: number }
 type Master = { code: string; name: string; description: string; defaultWeight: number; parameters: Parameter[] }
@@ -41,6 +41,7 @@ export default function TrustConfigurationPage({ platform = false }: { platform?
   const [evaluationId, setEvaluationId] = useState('')
   const [evaluation, setEvaluation] = useState<TrustScore | null>(null)
   const [audit, setAudit] = useState<AuditEvent[]>([])
+  const actionSequence = useRef(0)
   const org = platform ? organization : currentOrg?.id || orgLoginId || ''
   const base = `/api/v1/organisations/${encodeURIComponent(org)}/trust-configurations`
   const editable = !!draft && ['DRAFT', 'VALIDATED'].includes(draft.status)
@@ -50,18 +51,29 @@ export default function TrustConfigurationPage({ platform = false }: { platform?
   const simulationScore = draft?.categories.filter(c => c.enabled).reduce((sum, c) => sum + c.weight / 100 * c.parameters.filter(p => p.enabled).reduce((value, p) => value + (simulation[p.code] ?? 50) * p.weight / 100, 0), 0) || 0
   const step = !draft || dirty || draft.status === 'DRAFT' ? 0 : draft.status === 'VALIDATED' ? 1 : 2
 
-  async function action(work: () => Promise<void>) {
+  async function action(work: (isCurrent: () => boolean) => Promise<void>) {
+    const sequence = ++actionSequence.current
+    const isCurrent = () => actionSequence.current === sequence
     setBusy(true); setError(''); setNotice('')
-    try { await work() } catch (failure) { setError(failure instanceof Error ? failure.message : 'Trust request failed.') } finally { setBusy(false) }
+    try { await work(isCurrent) } catch (failure) { if (isCurrent()) setError(failure instanceof Error ? failure.message : 'Trust request failed.') } finally { if (isCurrent()) setBusy(false) }
   }
-  async function load(preferredId?: string) {
+  async function load(preferredId?: string, isCurrent: () => boolean = () => true, retryInitial = false) {
     if (!org) throw new Error('Select an organisation first.')
     let categories: Master[]
     try { categories = await trustRequest<Master[]>('/api/v1/trust/master/categories') }
     catch (failure) { throw new Error(`Unable to load trust master categories. ${failure instanceof Error ? failure.message : 'Unknown error.'}`) }
     let configurations: Configuration[]
-    try { configurations = await trustRequest<Configuration[]>(base) }
+    try {
+      try { configurations = await trustRequest<Configuration[]>(base) }
+      catch (failure) {
+        if (!retryInitial || !(failure instanceof TrustRequestError) || ![500, 502, 503, 504].includes(failure.status) || !isCurrent()) throw failure
+        await new Promise(resolve => setTimeout(resolve, 400))
+        if (!isCurrent()) return
+        configurations = await trustRequest<Configuration[]>(base)
+      }
+    }
     catch (failure) { throw new Error(`Unable to load organisation trust configurations. ${failure instanceof Error ? failure.message : 'Unknown error.'}`) }
+    if (!isCurrent()) return
     setMaster(categories); setMasterEdits(categories); setVersions(configurations)
     setDraft(configurations.find(c => c.id === preferredId) || configurations.find(c => c.status === 'DRAFT' || c.status === 'VALIDATED') || configurations[0] || null)
     setDirty(false)
@@ -71,7 +83,14 @@ export default function TrustConfigurationPage({ platform = false }: { platform?
     const events = await trustRequest<AuditEvent[]>(`/api/v1/organisations/${encodeURIComponent(org)}/trust-audit`)
     setAudit(events); setView('activity')
   }
-  useEffect(() => { if (org && !platform) void action(() => load()) }, [org])
+  useEffect(() => {
+    let cancelled = false
+    if (org && !platform) void action(async isCurrent => {
+      try { await load(undefined, () => !cancelled && isCurrent(), true) }
+      catch (failure) { if (!cancelled) throw failure }
+    })
+    return () => { cancelled = true }
+  }, [org, platform])
   function changeCategory(code: string, update: Partial<CategoryConfig>) {
     if (!draft) return
     setDraft({ ...draft, categories: draft.categories.map(c => c.code === code ? { ...c, ...update } : c) }); setDirty(true)

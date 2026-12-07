@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AdminIcon } from '../../../../components/ui'
 import type { RegistrationField, SchemaRecord } from '../../../../types/catalogue'
@@ -101,7 +101,7 @@ const renderPreviewControl = (field: RegistrationField) => {
 }
 
 export default function RegistrationBuilderPage() {
-  const { applications, currentOrg, loadIdentitySchemaVersions, orgLoginId, refreshCatalogueData, setView, submitIdentitySchemaVersion } = useCatalogue()
+  const { applications, currentOrg, loadIdentitySchemaVersions, loadActiveRegistrationSchema, orgLoginId, refreshCatalogueData, setView, submitIdentitySchemaVersion } = useCatalogue()
   const orgId = currentOrg?.id || orgLoginId
   const orgApps = useMemo(() => applications.filter((app) => app.orgId === orgId && app.status === 'approved'), [applications, orgId])
   const [fields, setFields] = useState<RegistrationField[]>(() => {
@@ -114,6 +114,14 @@ export default function RegistrationBuilderPage() {
   const [saving, setSaving] = useState(false)
   const [schemaHistory, setSchemaHistory] = useState<SchemaRecord[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState(false)
+  const [activeSchema, setActiveSchema] = useState<SchemaRecord | null>(null)
+  const [activeError, setActiveError] = useState(false)
+  const [activeRefresh, setActiveRefresh] = useState(0)
+  const historyLoader = useRef(loadIdentitySchemaVersions)
+  historyLoader.current = loadIdentitySchemaVersions
+  const activeLoader = useRef(loadActiveRegistrationSchema)
+  activeLoader.current = loadActiveRegistrationSchema
   const [previewSchema, setPreviewSchema] = useState<{ title: string; appName?: string; fields: RegistrationField[]; version?: string; status?: string; createdAt?: string } | null>(null)
   useEffect(() => { refreshCatalogueData?.() }, [])
   useEffect(() => { if (!selectedAppId && orgApps[0]?.id) setSelectedAppId(orgApps[0].id) }, [orgApps, selectedAppId])
@@ -121,15 +129,17 @@ export default function RegistrationBuilderPage() {
   const loadRegistrationHistory = useCallback(async () => {
     if (!orgId) return
     setHistoryLoading(true)
+    setHistoryError(false)
     try {
-      const versions = await loadIdentitySchemaVersions(orgId, 'REGISTRATION')
+      const versions = await historyLoader.current(orgId, 'REGISTRATION')
       setSchemaHistory(versions)
     } catch {
       setSchemaHistory([])
+      setHistoryError(true)
     } finally {
       setHistoryLoading(false)
     }
-  }, [loadIdentitySchemaVersions, orgId])
+  }, [orgId])
 
   useEffect(() => { loadRegistrationHistory() }, [loadRegistrationHistory])
 
@@ -175,6 +185,7 @@ export default function RegistrationBuilderPage() {
       })
       await refreshCatalogueData?.()
       await loadRegistrationHistory()
+      if (submitForApproval) setActiveRefresh(value => value + 1)
       localStorage.setItem('registration_builder_schema_name', schemaName)
       setMessage(submitForApproval ? 'Registration schema published and ready for hosted registration.' : 'Registration schema draft saved.')
     } catch (error) {
@@ -184,8 +195,49 @@ export default function RegistrationBuilderPage() {
       setSaving(false)
     }
   }
-  const registrationSchemas = schemaHistory.filter((schema) => !selectedAppId || schema.appId === selectedAppId)
-  const selectedAppName = orgApps.find((app) => app.id === selectedAppId)?.name || selectedAppId
+  const selectedApp = orgApps.find((app) => app.id === selectedAppId)
+  const registrationSchemas = schemaHistory.filter((schema) => (!selectedAppId || schema.appId === selectedAppId) && !(schema.configurationJson as { copiedFromVersionId?: string } | undefined)?.copiedFromVersionId)
+  const selectedAppName = selectedApp?.name || selectedAppId
+  useEffect(() => {
+    let cancelled = false
+    setActiveSchema(null)
+    setActiveError(false)
+    if (selectedAppId) activeLoader.current(selectedApp?.clientId || selectedAppId)
+      .then((schema: SchemaRecord) => { if (!cancelled) setActiveSchema(schema) })
+      .catch(() => { if (!cancelled) setActiveError(true) })
+    return () => { cancelled = true }
+  }, [selectedAppId, selectedApp?.clientId, activeRefresh])
+  const activeOriginalId = useMemo(() => {
+    const byVersion = new Map(schemaHistory.map(schema => [schema.versionId, schema]))
+    let current = activeSchema
+    const seen = new Set<string>()
+    while (current?.versionId && !seen.has(current.versionId)) {
+      seen.add(current.versionId)
+      const parent = (current.configurationJson as { copiedFromVersionId?: string } | undefined)?.copiedFromVersionId
+      if (!parent) return current.versionId
+      current = byVersion.get(parent) || null
+      if (!current) return parent
+    }
+    return undefined
+  }, [activeSchema, schemaHistory])
+  const activateSchema = async (schema: SchemaRecord) => {
+    if (!selectedAppId || !schema.versionId || schema.status !== 'approved' || !schema.schemaJson) return
+    setSaving(true); setMessage('')
+    try {
+      await submitIdentitySchemaVersion({
+        applicationId: selectedAppId, schemaType: 'REGISTRATION', schemaName: schema.name,
+        schemaJson: schema.schemaJson,
+        configurationJson: { ...((schema.configurationJson || {}) as Record<string, unknown>), copiedFromVersionId: schema.versionId },
+        changeSummary: `Activated registration version ${schema.versionNumber || 1}`, submitForApproval: true,
+      })
+      await refreshCatalogueData?.()
+      await loadRegistrationHistory()
+      setActiveRefresh(value => value + 1)
+      setMessage('Registration configuration activated.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Unable to activate the registration configuration.')
+    } finally { setSaving(false) }
+  }
   const openCurrentPreview = () => setPreviewSchema({
     title: schemaName || 'Registration Form',
     appName: selectedAppName,
@@ -217,7 +269,7 @@ export default function RegistrationBuilderPage() {
             <label>Application<select value={selectedAppId} onChange={(event) => setSelectedAppId(event.target.value)}><option value="">Select application</option>{orgApps.map((app) => <option key={app.id} value={app.id}>{app.name} - {app.id}</option>)}</select></label>
             <label>Schema Name<input value={schemaName} onChange={(event) => setSchemaName(event.target.value)} /></label>
           </div>
-          <section className="dpdp-builder-card form-card">
+          {/* <section className="dpdp-builder-card form-card">
             <div className="dpdp-builder-heading">
               <span className="status-pill-ui status-pending"><AdminIcon name="pending" />Field-level DPDP</span>
               <p>For every sensitive registration field, open Field Configuration and add its exact purpose, retention period, explicit consent setting, and justification.</p>
@@ -226,7 +278,7 @@ export default function RegistrationBuilderPage() {
               <strong>{sensitiveFieldSummary.length} sensitive fields configured</strong>
               {sensitiveFieldSummary.length ? sensitiveFieldSummary.map((field) => <span key={field.name}>{field.label}: {field.purpose || 'purpose missing'} / {field.retentionDays || 'retention missing'} days</span>) : <span>No sensitive fields detected yet.</span>}
             </div>
-          </section>
+          </section> */}
           {message && <div className="builder-message">{message}</div>}
           <div className="builder-grid schema-builder-grid">
             <div className="builder-palette form-card"><h4>Available Fields</h4>{fieldTypes.map((type) => <button key={type} className="ghost-button icon-text-button" draggable onDragStart={(event) => event.dataTransfer.setData('text/plain', type)} onClick={() => addField(type)}><AdminIcon name="schema" />{type}</button>)}</div>
@@ -266,7 +318,7 @@ export default function RegistrationBuilderPage() {
                   <label>Field Name<input value={fields[selectedIndex]?.name || ''} onChange={(event) => updateField(selectedIndex, { name: event.target.value })} /></label>
                   <label>Required<select value={fields[selectedIndex]?.required ? 'yes' : 'no'} onChange={(event) => updateField(selectedIndex, { required: event.target.value === 'yes' })}><option value="no">Optional</option><option value="yes">Required</option></select></label>
                   {fields[selectedIndex]?.type === 'dropdown' && <label>Dropdown Options<textarea value={(fields[selectedIndex]?.options || []).join('\n')} onChange={(event) => updateField(selectedIndex, { options: parseDropdownOptions(event.target.value) })} placeholder="One option per line, or comma separated" rows={5} /></label>}
-                  <section className="field-dpdp-config">
+                  {/* <section className="field-dpdp-config">
                     <label className="builder-check-row"><input type="checkbox" checked={Boolean(fields[selectedIndex]?.dpdp?.sensitive || isSensitiveField(fields[selectedIndex]))} onChange={(event) => updateFieldDpdp(selectedIndex, { sensitive: event.target.checked })} /> Sensitive identity field</label>
                     {isSensitiveField(fields[selectedIndex]) && <>
                       <label>Processing Purpose<input value={fields[selectedIndex]?.dpdp?.purpose || ''} onChange={(event) => updateFieldDpdp(selectedIndex, { purpose: event.target.value })} placeholder="identity_verification" /></label>
@@ -274,7 +326,7 @@ export default function RegistrationBuilderPage() {
                       <label className="builder-check-row"><input type="checkbox" checked={Boolean(fields[selectedIndex]?.dpdp?.consentRequired)} onChange={(event) => updateFieldDpdp(selectedIndex, { consentRequired: event.target.checked })} /> Explicit user consent required</label>
                       <label>Justification<textarea value={fields[selectedIndex]?.dpdp?.justification || ''} onChange={(event) => updateFieldDpdp(selectedIndex, { justification: event.target.value })} placeholder="Why is this specific field required?" rows={3} /></label>
                     </>}
-                  </section>
+                  </section> */}
                   <div className="field-action-row"><button className="secondary-button" onClick={() => moveUp(selectedIndex)}>Move Up</button><button className="secondary-button danger-button" onClick={() => removeField(selectedIndex)}>Remove</button></div>
                 </div>
               </>}
@@ -282,13 +334,19 @@ export default function RegistrationBuilderPage() {
           </div>
           <section className="schema-history-panel">
             <div className="panel-heading"><h3>Registration Schemas</h3><span>{historyLoading ? 'Loading versions...' : `${registrationSchemas.length} versions`}</span></div>
+            {activeError && <p>Active registration configuration could not be determined.</p>}
+            {historyError && <div className="builder-message" role="alert">Unable to load registration versions. <button type="button" onClick={loadRegistrationHistory}>Retry</button></div>}
             <div className="schema-status-list">
-              {registrationSchemas.length ? registrationSchemas.map((schema: any) => (
+              {registrationSchemas.length ? registrationSchemas.map((schema: SchemaRecord) => (
                 <article key={schema.versionId || schema.id} className="schema-status-card">
-                  <div><div className="approval-name-row"><strong>{schema.name}</strong><span className={`status-pill-ui status-${schema.status}`}><AdminIcon name={schema.status === 'approved' ? 'check' : schema.status === 'rejected' ? 'rejected' : 'pending'} />{schema.status}</span></div><p>{schema.appName || schema.appId || 'Application'} - Version {schema.versionNumber || 1}{schema.changeSummary ? ` - ${schema.changeSummary}` : ''}</p></div>
-                  <div className="schema-card-actions"><button type="button" className="ghost-button icon-text-button" onClick={() => openHistoryPreview(schema)}><AdminIcon name="view" />Preview Form</button><small>{schema.createdAt}</small></div>
+                  <div>
+                    <div className="approval-name-row"><strong>{schema.name} · Version {schema.versionNumber || 1}</strong>{schema.versionId === activeOriginalId && <span className="status-pill-ui status-approved"><AdminIcon name="check" />Active</span>}<span className={`status-pill-ui status-${schema.status}`}>{schema.status}</span></div>
+                    <p>Created: {schema.createdAt || 'Not recorded'} · Created by: {schema.createdBy || 'Not recorded'}</p>
+                    <p>Activated: {schema.versionId === activeOriginalId ? activeSchema?.approvedAt || 'Not recorded' : 'Not recorded'} · Activated by: {schema.versionId === activeOriginalId ? activeSchema?.activatedBy || 'Not recorded' : 'Not recorded'}</p>
+                  </div>
+                  <div className="schema-card-actions"><button type="button" className="ghost-button icon-text-button" onClick={() => openHistoryPreview(schema)}><AdminIcon name="view" />Preview</button>{schema.status === 'approved' && <button type="button" className="ghost-button" disabled={saving || schema.versionId === activeOriginalId} onClick={() => activateSchema(schema)}>{schema.versionId === activeOriginalId ? 'Active' : 'Activate'}</button>}</div>
                 </article>
-              )) : <div className="empty-state">No registration schemas found for this application.</div>}
+              )) : !historyLoading && !historyError && <div className="empty-state">No registration schemas found for this application.</div>}
             </div>
           </section>
         </section>

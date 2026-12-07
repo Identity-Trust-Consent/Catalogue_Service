@@ -60,6 +60,7 @@ const resolveReturnUrl = (value: string | null) => {
 
   try {
     const url = new URL(value, window.location.origin)
+    if (!['http:', 'https:'].includes(url.protocol)) return ''
     const isTrustScorePage = url.pathname.replace(/\/$/, '') === '/identity/trust-score'
     if (isTrustScorePage) return ''
     return url.toString()
@@ -83,8 +84,14 @@ export default function HostedTrustScorePage({ initialClientId = '', initialUser
 
   const closeTrustScore = useCallback(() => {
     if (returnUrl) {
-      window.location.assign(returnUrl)
-      return
+      try {
+        const target = new URL(returnUrl)
+        const registered = app?.redirectUri ? new URL(app.redirectUri) : null
+        if (target.origin === window.location.origin || (registered && target.origin === registered.origin)) {
+          window.location.assign(target.href)
+          return
+        }
+      } catch { /* Ignore invalid or unregistered return destinations. */ }
     }
 
     if (window.opener && !window.opener.closed) {
@@ -98,7 +105,7 @@ export default function HostedTrustScorePage({ initialClientId = '', initialUser
     }
 
     window.location.assign('/')
-  }, [returnUrl])
+  }, [returnUrl, app?.redirectUri])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
