@@ -14,9 +14,9 @@ const authOptions = [
   { key: 'EMAIL_PASSWORD', label: 'Email + Password', description: 'Email-first login for consumer apps.' },
   { key: 'MOBILE_OTP', label: 'Mobile OTP', description: 'Passwordless verification using phone OTP.' },
   { key: 'EMAIL_OTP', label: 'Email OTP', description: 'Passwordless verification using email OTP.' },
-  { key: 'BIOMETRIC', label: 'Biometric', description: 'Device biometric prompt where supported.' },
-  { key: 'SOCIAL', label: 'Social Login', description: 'External identity provider login.' },
-  { key: 'HARDWARE', label: 'Hardware Token', description: 'Strong authentication for protected users.' },
+  { key: 'BIOMETRIC', label: 'Biometric', description: 'Currently unavailable.', unavailable: true },
+  { key: 'SOCIAL', label: 'Social Login', description: 'Currently unavailable.', unavailable: true },
+  { key: 'HARDWARE', label: 'Hardware Token', description: 'Currently unavailable.', unavailable: true },
 ]
 
 const schemaEndpointHint = 'Schema API is not available on the running backend. Restart onboarding-and-identity-service with the latest code, then submit again.'
@@ -75,9 +75,8 @@ export default function LoginBuilderPage() {
   const orgId = currentOrg?.id || orgLoginId
   const orgApps = useMemo(() => applications.filter((app) => app.orgId === orgId && app.status === 'approved'), [applications, orgId])
   const [selectedAppId, setSelectedAppId] = useState(() => orgApps[0]?.id || '')
-  const [selectedMethods, setSelectedMethods] = useState<string[]>(() => { try { const raw = readStorage('catalogue_login_builder_methods'); return raw ? JSON.parse(raw) : ['PASSWORD'] } catch { return ['PASSWORD'] } })
+  const [selectedMethods, setSelectedMethods] = useState<string[]>(() => { try { const raw = readStorage('catalogue_login_builder_methods'); return raw ? JSON.parse(raw).filter((method: string) => !['BIOMETRIC', 'SOCIAL', 'HARDWARE'].includes(method)) : ['PASSWORD'] } catch { return ['PASSWORD'] } })
   const [flowSteps, setFlowSteps] = useState<string[]>(() => { try { const raw = readStorage('catalogue_login_builder_flow'); return raw ? JSON.parse(raw) : ['Identifier', 'Identity Lookup', 'Authentication Verification', 'MFA Check', 'Token Redirect'] } catch { return ['Identifier', 'Identity Lookup', 'Authentication Verification', 'MFA Check', 'Token Redirect'] } })
-  const [riskAuth, setRiskAuth] = useState(() => { try { const raw = readStorage('catalogue_login_builder_risk'); return raw ? JSON.parse(raw) : false } catch { return false } })
   const [policyName, setPolicyName] = useState(() => readStorage('catalogue_login_builder_policy_name') || `Login Policy ${new Date().toLocaleDateString()}`)
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
@@ -88,6 +87,8 @@ export default function LoginBuilderPage() {
   const [activeRefresh, setActiveRefresh] = useState(0)
   const activeLoader = useRef(loadActiveLoginSchema)
   activeLoader.current = loadActiveLoginSchema
+  const historyLoader = useRef(loadIdentitySchemaVersions)
+  historyLoader.current = loadIdentitySchemaVersions
   const [previewPolicy, setPreviewPolicy] = useState<{ title: string; appName?: string; payload: any; version?: string; status?: string; createdAt?: string } | null>(null)
 
   useEffect(() => { refreshCatalogueData?.() }, [])
@@ -135,7 +136,7 @@ export default function LoginBuilderPage() {
     authenticationMethods: selectedMethods,
     mfa: requiresMfa,
     mfaMethods: passwordAndEmailOtp ? ['EMAIL_OTP'] : [],
-    riskAuthentication: riskAuth,
+    riskAuthentication: false,
     flow: flowSteps,
     redirect: {
       clientId: selectedApp?.clientId || selectedApp?.id || selectedAppId,
@@ -148,14 +149,14 @@ export default function LoginBuilderPage() {
     if (!orgId) return
     setHistoryLoading(true)
     try {
-      const versions = await loadIdentitySchemaVersions(orgId, 'LOGIN')
+      const versions = await historyLoader.current(orgId, 'LOGIN')
       setSchemaHistory(versions)
     } catch {
       setSchemaHistory([])
     } finally {
       setHistoryLoading(false)
     }
-  }, [loadIdentitySchemaVersions, orgId])
+  }, [orgId])
 
   useEffect(() => { loadLoginHistory() }, [loadLoginHistory])
 
@@ -271,7 +272,7 @@ export default function LoginBuilderPage() {
               <h4>Authentication Methods</h4>
               {authOptions.map((option) => (
                 <label key={option.key} className={`login-method-option ${selectedMethods.includes(option.key) ? 'selected' : ''}`}>
-                  <input type="checkbox" checked={selectedMethods.includes(option.key)} onChange={() => toggleMethod(option.key)} />
+                  <input type="checkbox" disabled={option.unavailable} checked={selectedMethods.includes(option.key)} onChange={() => toggleMethod(option.key)} />
                   <span><strong>{option.label}</strong><small>{option.description}</small></span>
                 </label>
               ))}
@@ -296,9 +297,6 @@ export default function LoginBuilderPage() {
             </div> */}
 
             <div className="builder-config form-card">
-              <h4>Security Controls</h4>
-              {requiresMfa && <div className="login-preview-note">Users verify their registered email before signing in.</div>}
-              <label className="builder-check-row"><input type="checkbox" checked={riskAuth} onChange={(event) => { setRiskAuth(event.target.checked); localStorage.setItem('catalogue_login_builder_risk', JSON.stringify(event.target.checked)) }} /> Risk-based Authentication</label>
               <div className="login-field-preview">
                 <h5>Rendered Login Fields</h5>
                 {loginFields.map((field) => (

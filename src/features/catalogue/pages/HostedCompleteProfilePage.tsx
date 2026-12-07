@@ -109,7 +109,8 @@ const fetchHostedJson = async (path: string) => {
   let lastError: unknown = null
   for (const baseUrl of API_BASE_URLS) {
     try {
-      const response = await fetch(`${baseUrl}${path}`, { cache: 'no-store' })
+      const token = path.startsWith('/api/v1/onboarding/identity/profile') ? sessionStorage.getItem('identity_os_trust_user_token') : null
+      const response = await fetch(`${baseUrl}${path}`, { cache: 'no-store', headers: token ? { Authorization: `Bearer ${token}` } : {} })
       const data = await response.json().catch(() => null)
       if (response.ok) return data
       lastError = new Error(data?.message || data?.error || `Request failed: ${response.status}`)
@@ -124,9 +125,10 @@ const postHostedJson = async (path: string, body: Record<string, unknown>) => {
   let lastError: unknown = null
   for (const baseUrl of API_BASE_URLS) {
     try {
+      const token = path.startsWith('/api/v1/onboarding/identity/profile') ? sessionStorage.getItem('identity_os_trust_user_token') : null
       const response = await fetch(`${baseUrl}${path}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(body),
       })
       const data = await response.json().catch(() => ({}))
@@ -157,7 +159,11 @@ export default function HostedCompleteProfilePage({ initialClientId = '', initia
     const params = new URLSearchParams(window.location.search)
     setClientId(initialClientId || params.get('client_id') || '')
     setUsername(initialUsername || params.get('username') || '')
-    setReturnUrl(initialReturnUrl || params.get('return_url') || '')
+    const candidate = initialReturnUrl || params.get('return_url') || ''
+    try {
+      const destination = new URL(candidate, window.location.origin)
+      setReturnUrl(candidate && destination.origin === window.location.origin ? destination.href : '')
+    } catch { setReturnUrl('') }
   }, [initialClientId, initialReturnUrl, initialUsername])
 
   useEffect(() => {
